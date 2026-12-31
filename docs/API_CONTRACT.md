@@ -113,3 +113,71 @@ Never invent client decisions.
 These features are not yet implemented.
 
 Coordinate schema changes with all team members.
+
+## Phase 4 - Uncertainty Radar API
+
+GET /api/projects/{project_id}/radar
+
+Returns a deterministic uncertainty report from the stored
+ProjectAnalysis. No additional Gemini calls are required.
+
+### Response Fields
+
+- project_id: string
+- project_type: string
+- domain: string
+- counts: object
+- groups: object containing confirmed, unclear, missing and conflicting
+- blocking_requirements: array of Requirement objects
+- optional_unresolved: array of Requirement objects
+- undetermined_requirements: array of Requirement objects
+- not_applicable_requirements: array of Requirement objects
+- domain_uncertainties: array of strings
+- has_unresolved_decisions: boolean
+- has_blockers: boolean
+
+### Count Fields
+
+- total
+- confirmed
+- unclear
+- missing
+- conflicting
+- not_applicable
+- blocking
+- unresolved_optional
+- undetermined
+
+### HTTP Responses
+
+- 200: Radar generated successfully
+- 404: Project not found
+- 409: Project must be analyzed first
+- 500: Stored analysis is invalid
+
+### Blocking Rules
+
+- Unresolved required requirements are blockers.
+- Undetermined applicability is always blocking.
+- Unresolved optional requirements are reported separately.
+- Confirmed non-applicable requirements are excluded from blockers.
+- Remaining domain uncertainties conservatively block completion.
+- Radar status does not replace final client confirmation.
+- No numeric threshold may unlock the final blueprint.
+
+### Integration Notes
+
+Status groups are mutually exclusive.
+
+Applicability groups can overlap with status groups.
+
+Confirmed counts include explicitly non-applicable decisions.
+Phase 6 must exclude non-applicable requirements from scoring.
+
+Blocking counts represent requirement entries, not necessarily
+semantically unique client decisions.
+
+Phase 5 must consolidate overlapping questions, preserve requirement
+identity, resolve domain uncertainties and retain response history.
+
+The radar endpoint is read-only and does not modify stored analysis.

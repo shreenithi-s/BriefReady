@@ -73,3 +73,48 @@ def analyze_project(
     db.refresh(project)
 
     return project
+
+from pydantic import ValidationError
+from app.analysis_schemas import ProjectAnalysis
+from app.radar_schemas import UncertaintyRadar
+from app.services.uncertainty_radar import (
+    build_uncertainty_radar
+)
+
+
+@router.get(
+    "/{project_id}/radar",
+    response_model=UncertaintyRadar
+)
+def get_uncertainty_radar(
+    project_id: str,
+    db: Session = Depends(get_db)
+):
+    project = db.get(Project, project_id)
+
+    if project is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Project not found"
+        )
+
+    if project.analysis is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Project must be analyzed first"
+        )
+
+    try:
+        analysis = ProjectAnalysis.model_validate(
+            project.analysis
+        )
+    except ValidationError:
+        raise HTTPException(
+            status_code=500,
+            detail="Stored project analysis is invalid"
+        )
+
+    return build_uncertainty_radar(
+        project.id,
+        analysis
+    )
