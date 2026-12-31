@@ -3,7 +3,7 @@ from pathlib import Path
 
 from google.genai import types
 
-from app.analysis_schemas import ProjectAnalysis
+from app.analysis_schemas import GeminiProjectAnalysis, ProjectAnalysis
 
 
 REVIEW_PROMPT_PATH = (
@@ -27,9 +27,9 @@ def review_analysis(
     payload = {
         "original_client_request": original_request,
         "reference_knowledge_base": knowledge_base,
-        "draft_analysis": draft_analysis.model_dump(
-            mode="json"
-        )
+        "draft_analysis": GeminiProjectAnalysis.model_validate(
+            draft_analysis.model_dump(mode="json")
+        ).model_dump(mode="json")
     }
 
     response = client.models.generate_content(
@@ -42,7 +42,7 @@ def review_analysis(
             system_instruction=prompt,
             temperature=0.1,
             response_mime_type="application/json",
-            response_schema=ProjectAnalysis
+            response_schema=GeminiProjectAnalysis
         )
     )
 
@@ -51,6 +51,5 @@ def review_analysis(
             "Quality reviewer returned an empty response"
         )
 
-    return ProjectAnalysis.model_validate_json(
-        response.text
-    )
+    wire_result = GeminiProjectAnalysis.model_validate_json(response.text)
+    return ProjectAnalysis.model_validate(wire_result.model_dump())

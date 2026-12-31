@@ -1,140 +1,307 @@
-﻿{
-  "$defs": {
-    "Requirement": {
-      "properties": {
-        "id": {
-          "title": "Id",
+{
+  "description": "The Gemini wire schema and persisted Project.analysis schema are distinct.",
+  "gemini_wire_schema": {
+    "$defs": {
+      "Requirement": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "confirmed",
+              "unclear",
+              "missing",
+              "conflicting"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "applicability": {
+            "enum": [
+              "required",
+              "optional",
+              "not_applicable",
+              "undetermined"
+            ],
+            "title": "Applicability",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "client_request",
+              "knowledge_base",
+              "ai_discovery"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "importance": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Importance",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "clarification_question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clarification Question"
+          }
+        },
+        "required": [
+          "id",
+          "category",
+          "name",
+          "description",
+          "status",
+          "applicability",
+          "source",
+          "importance",
+          "evidence",
+          "clarification_question"
+        ],
+        "title": "Requirement",
+        "type": "object"
+      }
+    },
+    "description": "Stable AI wire schema; application metadata stays out of Gemini JSON schema.",
+    "properties": {
+      "project_type": {
+        "title": "Project Type",
+        "type": "string"
+      },
+      "domain": {
+        "title": "Domain",
+        "type": "string"
+      },
+      "summary": {
+        "title": "Summary",
+        "type": "string"
+      },
+      "domain_uncertainties": {
+        "items": {
           "type": "string"
         },
-        "category": {
-          "title": "Category",
+        "title": "Domain Uncertainties",
+        "type": "array"
+      },
+      "requirements": {
+        "items": {
+          "$ref": "#/$defs/Requirement"
+        },
+        "minItems": 1,
+        "title": "Requirements",
+        "type": "array"
+      },
+      "deliverables": {
+        "items": {
           "type": "string"
         },
-        "name": {
-          "title": "Name",
+        "title": "Deliverables",
+        "type": "array"
+      }
+    },
+    "required": [
+      "project_type",
+      "domain",
+      "summary",
+      "domain_uncertainties",
+      "requirements",
+      "deliverables"
+    ],
+    "title": "GeminiProjectAnalysis",
+    "type": "object"
+  },
+  "persistence_schema": {
+    "$defs": {
+      "Requirement": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "confirmed",
+              "unclear",
+              "missing",
+              "conflicting"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "applicability": {
+            "enum": [
+              "required",
+              "optional",
+              "not_applicable",
+              "undetermined"
+            ],
+            "title": "Applicability",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "client_request",
+              "knowledge_base",
+              "ai_discovery"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "importance": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Importance",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "clarification_question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clarification Question"
+          }
+        },
+        "required": [
+          "id",
+          "category",
+          "name",
+          "description",
+          "status",
+          "applicability",
+          "source",
+          "importance",
+          "evidence",
+          "clarification_question"
+        ],
+        "title": "Requirement",
+        "type": "object"
+      }
+    },
+    "properties": {
+      "project_type": {
+        "title": "Project Type",
+        "type": "string"
+      },
+      "domain": {
+        "title": "Domain",
+        "type": "string"
+      },
+      "summary": {
+        "title": "Summary",
+        "type": "string"
+      },
+      "domain_uncertainties": {
+        "items": {
           "type": "string"
         },
-        "description": {
-          "title": "Description",
+        "title": "Domain Uncertainties",
+        "type": "array"
+      },
+      "requirements": {
+        "items": {
+          "$ref": "#/$defs/Requirement"
+        },
+        "minItems": 1,
+        "title": "Requirements",
+        "type": "array"
+      },
+      "deliverables": {
+        "items": {
           "type": "string"
         },
-        "status": {
-          "enum": [
-            "confirmed",
-            "unclear",
-            "missing",
-            "conflicting"
-          ],
-          "title": "Status",
-          "type": "string"
-        },
-        "applicability": {
-          "enum": [
-            "required",
-            "optional",
-            "not_applicable",
-            "undetermined"
-          ],
-          "title": "Applicability",
-          "type": "string"
-        },
-        "source": {
-          "enum": [
-            "client_request",
-            "knowledge_base",
-            "ai_discovery"
-          ],
-          "title": "Source",
-          "type": "string"
-        },
-        "importance": {
-          "enum": [
-            "high",
-            "medium",
-            "low"
-          ],
-          "title": "Importance",
-          "type": "string"
-        },
-        "evidence": {
+        "title": "Deliverables",
+        "type": "array"
+      },
+      "clarification_groups": {
+        "items": {
           "items": {
             "type": "string"
           },
-          "title": "Evidence",
           "type": "array"
         },
-        "clarification_question": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Clarification Question"
-        }
+        "title": "Clarification Groups",
+        "type": "array"
       },
-      "required": [
-        "id",
-        "category",
-        "name",
-        "description",
-        "status",
-        "applicability",
-        "source",
-        "importance",
-        "evidence",
-        "clarification_question"
-      ],
-      "title": "Requirement",
-      "type": "object"
-    }
+      "requirement_aliases": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "title": "Requirement Aliases",
+        "type": "object"
+      }
+    },
+    "required": [
+      "project_type",
+      "domain",
+      "summary",
+      "domain_uncertainties",
+      "requirements",
+      "deliverables"
+    ],
+    "title": "ProjectAnalysis",
+    "type": "object"
   },
-  "properties": {
-    "project_type": {
-      "title": "Project Type",
-      "type": "string"
-    },
-    "domain": {
-      "title": "Domain",
-      "type": "string"
-    },
-    "summary": {
-      "title": "Summary",
-      "type": "string"
-    },
-    "domain_uncertainties": {
-      "items": {
-        "type": "string"
-      },
-      "title": "Domain Uncertainties",
-      "type": "array"
-    },
-    "requirements": {
-      "items": {
-        "$ref": "#/$defs/Requirement"
-      },
-      "minItems": 1,
-      "title": "Requirements",
-      "type": "array"
-    },
-    "deliverables": {
-      "items": {
-        "type": "string"
-      },
-      "title": "Deliverables",
-      "type": "array"
-    }
-  },
-  "required": [
-    "project_type",
-    "domain",
-    "summary",
-    "domain_uncertainties",
-    "requirements",
-    "deliverables"
-  ],
-  "title": "ProjectAnalysis",
-  "type": "object"
+  "notes": [
+    "Gemini responses use gemini_wire_schema only.",
+    "clarification_groups and requirement_aliases are application-owned persistence metadata and are not sent as Gemini output fields.",
+    "Grouped clarification questions do not remove requirements.",
+    "Future readiness scoring must count each canonical requirement once and must not count its aliases again."
+  ]
 }

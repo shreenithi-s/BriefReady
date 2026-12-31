@@ -7,6 +7,7 @@ from sqlalchemy import text
 from app.database import Base, engine
 from app.models import project
 from app.routes.projects import router as projects_router
+from app.routes.clarifications import router as clarifications_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -29,6 +30,7 @@ app.add_middleware(
 )
 
 app.include_router(projects_router)
+app.include_router(clarifications_router)
 
 @app.get("/")
 def root():

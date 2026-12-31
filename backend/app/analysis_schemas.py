@@ -62,7 +62,8 @@ class Requirement(BaseModel):
         return self
 
 
-class ProjectAnalysis(BaseModel):
+class GeminiProjectAnalysis(BaseModel):
+    """Stable AI wire schema; application metadata stays out of Gemini JSON schema."""
     project_type: str
     domain: str
     summary: str
@@ -73,8 +74,39 @@ class ProjectAnalysis(BaseModel):
     @model_validator(mode="after")
     def validate_unique_ids(self):
         ids = [item.id for item in self.requirements]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Requirement IDs must be unique")
+        return self
+
+
+class ProjectAnalysis(BaseModel):
+    project_type: str
+    domain: str
+    summary: str
+    domain_uncertainties: list[str]
+    requirements: list[Requirement] = Field(min_length=1)
+    deliverables: list[str]
+    # Validated semantic equivalence groups. These are metadata only: they
+    # never remove requirements or change the radar's requirement counts.
+    clarification_groups: list[list[str]] = Field(default_factory=list)
+    requirement_aliases: dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_unique_ids(self):
+        ids = [item.id for item in self.requirements]
 
         if len(ids) != len(set(ids)):
             raise ValueError("Requirement IDs must be unique")
+
+        id_set = set(ids)
+        for alias, canonical in self.requirement_aliases.items():
+            if not alias or alias in id_set or canonical not in id_set or alias == canonical:
+                raise ValueError("Requirement aliases must point to a distinct canonical requirement")
+
+        for group in self.clarification_groups:
+            if len(group) != len(set(group)):
+                raise ValueError("Clarification groups cannot repeat requirement IDs")
+            if any(item_id not in id_set for item_id in group):
+                raise ValueError("Clarification groups must reference stored requirements")
 
         return self

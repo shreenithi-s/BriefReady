@@ -114,6 +114,121 @@ These features are not yet implemented.
 
 Coordinate schema changes with all team members.
 
+## Phase 5 - Dynamic Clarification API
+
+Phase 4 was merged into `main` at commit `55cda30` (merge pull request #2).
+
+The endpoints below use the stored `Project.analysis`. Reading a form does not
+call Gemini. Form revision is a SHA-256 fingerprint over the current analysis
+and saved response state; clients must submit the revision they received.
+
+### GET /api/projects/{project_id}/clarifications
+
+Returns `project_id`, `revision`, and questions. Each question contains a
+stable `id`, linked `requirement_ids`, `category`, `text`, `reason`, `priority`,
+`blocking`, `input_type`, `options`, and `allow_other`. Supported input types
+are `text`, `long_text`, `number`, `date`, `single_choice`,
+`multiple_choice`, and `yes_no`. Conservative questions use text. An empty
+options list means the answer is free text. Suggested options are never
+confirmed answers.
+
+Returns 404 when the project does not exist, 409 before initial analysis, and
+500 when saved analysis is invalid.
+
+### POST /api/projects/{project_id}/responses
+
+Example:
+
+```json
+{
+  "idempotency_key": "client-session-001-round-2",
+  "form_revision": "<revision returned by GET clarifications>",
+  "answers": [
+    {
+      "question_id": "Q-<stable-id>",
+      "value": "The research institution owns the collected data.",
+      "skipped": false,
+      "not_applicable": false,
+      "correction_of": null
+    }
+  ]
+}
+```
+
+Submissions may answer only some questions. Explicit skips are stored but do
+not trigger Gemini. Empty answer arrays are rejected. Non-applicability must
+include a client-written explanation, which is validated as answer evidence;
+the flag alone cannot resolve a requirement. `correction_of`
+references an earlier response record ID and is valid only for the same
+question; all earlier answers remain in history. Different answers without
+such a correction are retained and the linked decision becomes conflicting.
+
+Successful acceptance returns 202 and a result containing `response_id`,
+`round_number`, `processing_state` (`saved`, `processing`, `analyzed`, or
+`failed`), `duplicate`, `analysis_updated`, and `detail`. `processing_state`
+describes the stored submission's processing result. `analysis_updated` is
+true only when this HTTP request committed a new analysis. It is always false
+for duplicate submissions, even when the original submission successfully
+updated analysis. A repeated
+idempotency key returns the existing record without another Gemini request.
+The server persists the response before AI processing. If Gemini fails, the
+answer remains available and the result is `failed`; use POST reanalyze to
+resume. A stale form returns 409. Invalid question IDs or answer formats
+return 422. Missing projects return 404.
+
+### GET /api/projects/{project_id}/responses
+
+Returns `{ "project_id": "...", "responses": [...] }` in round and creation
+order. Each response includes its record ID, round number, timestamp, and
+stored answer/question snapshots, including processing state and correction
+links. Missing projects return 404.
+
+### POST /api/projects/{project_id}/reanalyze
+
+Uses the current analysis and complete saved response history; it does not
+create another response record. Returns 202 with `processing_state` and the
+analysis. A temporary upstream failure leaves the previous analysis intact
+and saved responses retryable. Concurrent changes are checked before write;
+stale reanalysis returns 409. No live AI call is performed by GET endpoints.
+
+### Iterative analysis and identity rules
+
+Initial explicit analysis batches semantic question grouping into one
+structured Gemini operation. Groups affect form prompts only: requirements
+remain present for radar counts and retain their IDs. Exactly equivalent
+duplicate requirement records can be represented by `requirement_aliases`
+mapping the additional ID to its canonical ID. Similar wording/category is
+not enough to merge decisions. Uncertain groups are kept separate. AI
+reanalysis sees the original request, prior analysis, and complete response
+history as untrusted data. Exact evidence quotes must appear in the original
+request or a submitted answer. AI question text, options and reference
+knowledge are not evidence. Existing unresolved requirements omitted by AI
+are conservatively retained.
+
+Any future readiness score must count an aliased requirement only through its
+canonical ID; it must not score both the canonical requirement and alias.
+Aliases do not independently confirm a decision, and grouped clarification
+prompts never reduce requirement or blocker counts.
+
+Client responses are stored in the existing `client_responses.answers` JSON
+field. No database schema migration was introduced. SQLite `BEGIN IMMEDIATE`
+transactions protect the idempotency check/insert and final analysis write
+across workers. AI retries are bounded to one retry for transient reanalysis
+failures; invalid credentials and invalid requests are not retried.
+
+Limitations: evidence quotation validation proves source presence but cannot
+fully establish semantic support. The independent model analysis is still
+provisional, so final client confirmation remains necessary. Input type
+inference is conservative and does not yet create non-empty choice lists.
+Semantic grouping can still make an incorrect equivalence judgment. A
+successful mocked model transition from an explained non-applicability answer
+to a confirmed not-applicable requirement is not covered by the automated
+suite; live or later integration verification is still needed for that path.
+
+`docs/analysis_schema.json` contains both the Gemini wire schema and the
+persisted analysis schema. Phase 5 grouping and alias metadata belong only to
+the persisted schema.
+
 ## Phase 4 - Uncertainty Radar API
 
 GET /api/projects/{project_id}/radar
