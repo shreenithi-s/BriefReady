@@ -1,4 +1,4 @@
-﻿from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -66,6 +66,18 @@ def analyze_project(
             )
         )
 
+    db.rollback()
+    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    project = db.get(Project, project_id, populate_existing=True)
+
+    if project is None:
+        db.rollback()
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    if project.analysis is not None:
+        db.commit()
+        return project
+
     project.analysis = result.model_dump(mode="json")
     project.status = "analyzed"
 
@@ -123,6 +135,7 @@ def get_uncertainty_radar(
 from app.models.project import ClientResponse
 from app.readiness_schemas import ProjectReadiness
 from app.services.readiness_service import build_project_readiness
+from app.services.confirmation_service import build_confirmation_status
 
 
 @router.get(
@@ -180,8 +193,31 @@ def get_project_readiness(
         for record in records
     ]
 
-    return build_project_readiness(
+    readiness = build_project_readiness(
         project_id=project.id,
         analysis=analysis,
         response_records=response_records,
+    )
+
+    confirmation_records = [
+        {
+            "id": record.id,
+            "round_number": record.round_number,
+            "answers": record.answers,
+        }
+        for record in records
+    ]
+
+    confirmation = build_confirmation_status(
+        project_id=project.id,
+        original_request=project.original_request,
+        analysis=analysis,
+        response_records=confirmation_records,
+        storage=project.blueprint,
+    )
+
+    return readiness.model_copy(
+        update={
+            "blueprint_unlocked": confirmation.blueprint_unlocked
+        }
     )

@@ -1,4 +1,4 @@
-﻿from datetime import datetime
+from datetime import datetime
 
 from pydantic import (
     BaseModel,
@@ -22,7 +22,14 @@ class ProjectCreate(BaseModel):
     )
 
 
+from pydantic import field_validator as blueprint_field_validator
+
 class ProjectRead(BaseModel):
+    @blueprint_field_validator("blueprint", mode="before")
+    @classmethod
+    def hide_internal_blueprint_storage(cls, value):
+        return None
+
     model_config = ConfigDict(from_attributes=True)
 
     id: str
