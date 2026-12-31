@@ -1,0 +1,23 @@
+﻿{
+  "project_type": "application",
+  "requirements": [
+    "Application purpose",
+    "Target users",
+    "Supported platforms",
+    "User roles",
+    "Core functionality",
+    "User authentication",
+    "Data storage requirements",
+    "User interface preferences",
+    "External integrations",
+    "Security requirements",
+    "Privacy requirements",
+    "Performance expectations",
+    "Testing requirements",
+    "Deployment requirements",
+    "Maintenance expectations",
+    "Budget",
+    "Delivery timeline",
+    "Acceptance criteria"
+  ]
+}

@@ -29,3 +29,47 @@ def get_project(project_id: str, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Project not found")
 
     return project
+
+from app.services.gemini_service import (
+    analyze_request,
+    AnalysisError
+)
+
+
+@router.post("/{project_id}/analyze", response_model=ProjectRead)
+def analyze_project(
+    project_id: str,
+    db: Session = Depends(get_db)
+):
+    project = db.get(Project, project_id)
+
+    if project is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Project not found"
+        )
+
+    if project.analysis is not None:
+        return project
+
+    try:
+        result = analyze_request(
+            project.original_request
+        )
+
+    except AnalysisError:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "AI analysis unavailable. "
+                "Check configuration, quota or response validity."
+            )
+        )
+
+    project.analysis = result.model_dump(mode="json")
+    project.status = "analyzed"
+
+    db.commit()
+    db.refresh(project)
+
+    return project

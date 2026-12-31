@@ -109,3 +109,162 @@ Phase 3: PENDING
 - Share source code through a private GitHub repository.
 - Never upload API keys, virtual environments or private database records.
 - Maintain this progress file after every phase.
+
+## Phase 3 - Gemini AI Integration
+
+Implementation added; final verification pending.
+
+### Mandatory Dynamic Requirement Discovery
+
+- Support open-ended, rare and unfamiliar project types.
+- JSON knowledge bases are non-exhaustive reference material.
+- Never restrict analysis to predefined categories.
+- Independently discover domain-specific requirements.
+- Generate context-specific clarification questions.
+- Track requirement source and applicability.
+- Never treat AI assumptions as confirmed client decisions.
+- Preserve and validate exact client evidence.
+- Request more context when domain knowledge is insufficient.
+- Discover additional requirements during clarification rounds.
+- Never unlock the blueprint based on a numeric threshold.
+- Resolve all applicable required information before unlocking.
+- Resolve uncertain applicability before final approval.
+
+### New Files
+
+- backend/app/config.py
+- backend/app/analysis_schemas.py
+- backend/app/prompts/requirement_analysis.txt
+- backend/app/services/knowledge_base.py
+- backend/app/services/gemini_service.py
+- backend/knowledge_base/*.json
+- backend/tests/test_analysis.py
+- backend/.env.example
+
+### Analysis API
+
+POST /api/projects/{project_id}/analyze
+
+Analysis is stored in the existing Project.analysis JSON field.
+
+### Collaboration Contract
+
+ProjectAnalysis and Requirement in analysis_schemas.py
+define the initial structured analysis contract.
+
+Project types, domains and requirement categories are
+open-ended strings.
+
+Phase 6 and Phase 7 developers should consume this contract.
+
+### Current Development Branch
+
+feature/gemini-integration
+
+### Pending
+
+- Verify actual Gemini generation.
+- Review common and unfamiliar project analysis.
+- Test the analysis endpoint end-to-end.
+- Verify all automated tests.
+- Commit and push the feature branch.
+- Merge through a reviewed pull request.
+- Implement iterative clarification in Phase 5.
+
+## Phase 3 - AI Quality Review
+
+Added a two-stage AI analysis pipeline:
+
+1. Dynamic requirement discovery.
+2. Independent AI quality review.
+3. Python schema and evidence validation.
+4. Database persistence through FastAPI.
+
+### New Files
+
+- backend/app/prompts/quality_review.txt
+- backend/app/services/quality_review.py
+
+### Model Configuration
+
+Gemini 3.5 Flash Lite.
+Model is configurable through backend/.env.
+
+### Quality Requirements
+
+- Clarify subjective and ambiguous descriptions.
+- Reject unsupported client assumptions.
+- Discover specialized requirements dynamically.
+- Assess applicability before treating requirements as mandatory.
+- Convert domain uncertainties into clarification questions.
+- Preserve exact client evidence.
+- Review requirement coverage.
+
+### Limitations
+
+AI review cannot guarantee complete semantic accuracy.
+Client confirmation remains mandatory.
+Initial analysis uses two Gemini generation calls.
+Automated quality review and API verification are pending
+final inspection of test results.
+
+
+## Phase 3 - Final Refinement
+
+### Implementation
+
+- Real Gemini API integration.
+- Configurable Gemini model.
+- Non-exhaustive JSON reference knowledge base.
+- Open-ended project and domain classification.
+- Dynamic domain-specific requirement discovery.
+- Two-stage AI discovery and quality review.
+- Python requirement normalization.
+- Conservative preservation of unresolved discoveries.
+- Domain uncertainty clarification generation.
+- Structured schema and quotation validation.
+- FastAPI analysis endpoint and SQLite persistence.
+
+### Verified Earlier
+
+- Gemini connection successful.
+- Bakery website analysis successful.
+- Underwater archaeology analysis successful.
+- Indigenous seed exchange analysis successful.
+- Music collaboration API analysis successful.
+- Database retrieval returned six saved requirements.
+- Twelve previous automated tests passed.
+
+### New Files
+
+- backend/app/services/requirement_validation.py
+- backend/tests/test_requirement_validation.py
+- docs/API_CONTRACT.md
+- docs/analysis_schema.json
+
+### Limitations
+
+- AI analysis is not guaranteed to be exhaustive.
+- Semantic evidence validation is imperfect.
+- Exact-name deduplication may leave similar questions.
+- Restored discoveries require client applicability decisions.
+- Client confirmation remains mandatory.
+- Two Gemini calls are used per initial analysis.
+
+### Current Status
+
+Final refinement implemented.
+Twenty automated tests and final live AI tests require
+confirmation from the terminal outputs.
+
+### Next Phase
+
+Phase 4 - Uncertainty Radar.
+
+Phase 5 will implement iterative clarification, dynamic
+forms, response history and improved question consolidation.
+
+Phase 6 and Phase 7 must follow docs/API_CONTRACT.md.
+
+Frontend UI/UX must be finalized before frontend implementation.
+
