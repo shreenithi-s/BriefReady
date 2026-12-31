@@ -32,7 +32,7 @@ def _analysis(project):
 def _records(db, project_id):
     stmt = select(ClientResponse).where(ClientResponse.project_id == project_id).order_by(
         ClientResponse.round_number, ClientResponse.created_at, ClientResponse.id)
-    return list(db.scalars(stmt).all())
+    return list(db.scalars(stmt.execution_options(populate_existing=True)).all())
 
 
 def _history(records):
@@ -73,6 +73,73 @@ def _answer_conflicts(records, current_answers, current_response_id):
                 continue
             conflicts.update(current.get("requirement_ids", []))
     return conflicts
+
+
+def _preserve_history_conflicts(updated, history):
+    active = {}
+
+    for record in history:
+        response_id = record["response_id"]
+
+        for answer in record.get("answers", []):
+            if answer.get("skipped"):
+                continue
+
+            question_id = answer.get("question_id")
+            entries = active.setdefault(question_id, [])
+            correction = answer.get("correction_of")
+
+            if correction:
+                entries[:] = [
+                    entry for entry in entries
+                    if entry[0] != correction
+                ]
+
+            entries.append((response_id, answer))
+
+    conflicts = set()
+
+    for entries in active.values():
+        values = {
+            _hash({
+                "value": answer.get("value"),
+                "not_applicable": answer.get("not_applicable", False),
+            })
+            for _, answer in entries
+        }
+
+        if len(values) > 1:
+            for _, answer in entries:
+                conflicts.update(answer.get("requirement_ids", []))
+
+    conflicts = {
+        updated.requirement_aliases.get(item_id, item_id)
+        for item_id in conflicts
+    }
+
+    requirements = []
+
+    for item in updated.requirements:
+        if item.id in conflicts:
+            data = item.model_dump()
+            data["status"] = "conflicting"
+
+            if data["applicability"] == "not_applicable":
+                data["applicability"] = "undetermined"
+
+            data["clarification_question"] = (
+                "The client responses conflict. Which answer should be used?"
+            )
+            item = type(item).model_validate(data)
+
+        requirements.append(item)
+
+    missing = conflicts - {item.id for item in requirements}
+
+    if missing:
+        raise ValueError("Conflicting requirements missing from analysis")
+
+    return updated.model_copy(update={"requirements": requirements})
 
 
 @router.get("/{project_id}/clarifications", response_model=ClarificationForm)
@@ -163,6 +230,7 @@ def submit_responses(project_id: str, payload: ResponseSubmission, db: Session =
                  "request_hash": _hash(payload.model_dump(mode="json")),
                  "processing_state": "processing" if analyze else "saved", "answers": saved_answers})
     db.add(row)
+    project.blueprint = None
     db.commit()
     response_id = row.id
     if not analyze:
@@ -175,19 +243,7 @@ def submit_responses(project_id: str, payload: ResponseSubmission, db: Session =
     original_request = project.original_request
     try:
         updated = reanalyze(original_request, analysis, history_snapshot)
-        conflicts = _answer_conflicts(records, saved_answers, response_id)
-        conflicts = {analysis.requirement_aliases.get(item_id, item_id) for item_id in conflicts}
-        if conflicts:
-            requirements = []
-            for item in updated.requirements:
-                if item.id in conflicts and item.applicability != "not_applicable":
-                    data = item.model_dump()
-                    data["status"] = "conflicting"
-                    if not data.get("clarification_question"):
-                        data["clarification_question"] = "The client responses conflict. Which answer should be used?"
-                    item = type(item).model_validate(data)
-                requirements.append(item)
-            updated = updated.model_copy(update={"requirements": requirements})
+        updated = _preserve_history_conflicts(updated, history_snapshot)
     except Exception:
         row = db.get(ClientResponse, response_id)
         row.answers = {**row.answers, "processing_state": "failed"}
@@ -208,6 +264,7 @@ def submit_responses(project_id: str, payload: ResponseSubmission, db: Session =
             detail="Answers are saved; concurrent changes require reanalysis.")
     project.analysis = updated.model_dump(mode="json")
     project.status = "analyzed"
+    project.blueprint = None
     row = db.get(ClientResponse, response_id)
     row.answers = {**row.answers, "processing_state": "analyzed"}
     db.commit()
@@ -234,6 +291,7 @@ def retry_reanalysis(project_id: str, db: Session = Depends(get_db)):
     history = _history(records)
     try:
         updated = reanalyze(original_request, analysis, history)
+        updated = _preserve_history_conflicts(updated, history)
     except Exception:
         return AnalysisResult(project_id=project_id_value, processing_state="failed",
                               analysis=project.analysis)
@@ -244,6 +302,7 @@ def retry_reanalysis(project_id: str, db: Session = Depends(get_db)):
         raise HTTPException(status_code=409, detail="Project changed during reanalysis; retry with current state")
     project.analysis = updated.model_dump(mode="json")
     project.status = "analyzed"
+    project.blueprint = None
     for record in records:
         record.answers = {**record.answers, "processing_state": "analyzed"}
     db.commit()

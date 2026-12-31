@@ -426,3 +426,119 @@ on the upstream analysis pipeline.
 A successful readiness result is a point-in-time snapshot.
 Phase 7 must revalidate eligibility and bind client confirmation
 to the current analysis before generating a blueprint.
+
+## Phase 7 - Final Confirmation and Execution Blueprint
+
+### Final confirmation
+
+GET /api/projects/{project_id}/confirmation
+
+Returns the current requirement revision, confirmation state,
+eligibility, blockers and blueprint unlock state.
+
+POST /api/projects/{project_id}/confirmation
+
+Request:
+{
+  "revision": "<current revision>",
+  "confirmed": true
+}
+
+Confirmation requires an eligible project and the exact current
+revision. A readiness score alone cannot unlock a blueprint.
+Only a real JSON boolean true is accepted.
+
+Changes to stored analysis, original request or saved clarification
+history invalidate the previous confirmation.
+
+### Execution blueprint
+
+GET /api/projects/{project_id}/blueprint
+
+Returns:
+- project_id
+- revision
+- confirmation_state
+- blueprint_unlocked
+- state
+- blocker_reasons
+- blueprint
+
+Possible blueprint states:
+- locked
+- not_generated
+- generating
+- generated
+- stale
+
+POST /api/projects/{project_id}/blueprint
+
+Request:
+{
+  "revision": "<current confirmed revision>"
+}
+
+The response contains the generated blueprint with confirmed scope,
+objective, implementation strategy, tasks, dependencies, milestones,
+deliverables, acceptance criteria, risks and recommendations.
+
+Generation requires the explicitly confirmed current revision.
+
+HTTP 409 indicates a locked project, stale revision or generation
+already in progress.
+
+HTTP 503 indicates unavailable or invalid AI generation.
+Confirmation remains saved and generation may be retried.
+
+Valid generated blueprints are cached by revision.
+GET endpoints do not call Gemini.
+
+Generation does not hold a database write lock during the AI call.
+A ten-minute generation reservation prevents ordinary duplicate
+requests and permits recovery after an interrupted request.
+Outdated AI results cannot overwrite a newer revision.
+
+### Scope and traceability
+
+Only confirmed mandatory requirements enter the execution scope.
+Optional requirements must be promoted to mandatory scope through
+clarification if the client wants them included as commitments.
+
+Tasks and deliverables must cover every confirmed scope requirement.
+All linked requirement IDs must belong to confirmed scope.
+Task dependency cycles and invalid milestone ordering are rejected.
+
+Blueprint generation is domain-independent.
+AI recommendations are proposed implementation decisions, not
+additional client-approved requirements.
+
+The existing blueprint JSON column stores confirmation and generation
+metadata. No database migration is required.
+
+The general project detail and history endpoints return blueprint
+as null. Consumers must use the dedicated blueprint GET endpoint
+to retrieve a current, revision-validated execution plan.
+
+Final confirmation is an application-level acknowledgement in the
+current MVP. It is not authenticated identity verification or a
+digital signature.
+
+Structural validation does not guarantee semantic correctness,
+technical feasibility or completeness of the AI-generated plan.
+
+### Phase 7 cross-phase safety
+
+- Initial analysis checks again under a database write lock before
+  saving a newly generated analysis.
+- Clarification submission and retry reanalysis check conflicting
+  active answers across saved response history.
+- Explicit corrections are evaluated per question.
+- New accepted clarification responses invalidate stored confirmation
+  and blueprint data.
+- Successful reanalysis requires fresh final confirmation.
+- Failed blueprint generation preserves current confirmation.
+- Repeated generation requests reuse a valid cached blueprint.
+- Requirement ID coverage is necessary but does not establish
+  semantic completeness or technical feasibility.
+- Final confirmation records an application-level acknowledgement;
+  authenticated client identity verification is not yet implemented.

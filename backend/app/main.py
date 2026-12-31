@@ -1,4 +1,4 @@
-﻿from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,6 +8,7 @@ from app.database import Base, engine
 from app.models import project
 from app.routes.projects import router as projects_router
 from app.routes.clarifications import router as clarifications_router
+from app.routes.confirmation import router as confirmation_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -31,6 +32,7 @@ app.add_middleware(
 
 app.include_router(projects_router)
 app.include_router(clarifications_router)
+app.include_router(confirmation_router)
 
 @app.get("/")
 def root():
@@ -45,3 +47,7 @@ def health():
         "status": "healthy",
         "database": "connected"
     }
+
+from app.routes.blueprints import router as blueprint_router
+
+app.include_router(blueprint_router)
