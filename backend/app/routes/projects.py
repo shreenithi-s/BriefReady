@@ -118,3 +118,70 @@ def get_uncertainty_radar(
         project.id,
         analysis
     )
+
+
+from app.models.project import ClientResponse
+from app.readiness_schemas import ProjectReadiness
+from app.services.readiness_service import build_project_readiness
+
+
+@router.get(
+    "/{project_id}/readiness",
+    response_model=ProjectReadiness,
+)
+def get_project_readiness(
+    project_id: str,
+    db: Session = Depends(get_db),
+):
+    # Read analysis and response history in one SQLite
+    # transaction so both belong to a consistent snapshot.
+    db.connection().exec_driver_sql("BEGIN")
+
+    project = db.get(Project, project_id)
+
+    if project is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Project not found",
+        )
+
+    if project.analysis is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Project must be analyzed first",
+        )
+
+    try:
+        analysis = ProjectAnalysis.model_validate(
+            project.analysis
+        )
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Stored project analysis is invalid",
+        ) from exc
+
+    statement = (
+        select(ClientResponse)
+        .where(ClientResponse.project_id == project_id)
+        .order_by(
+            ClientResponse.round_number,
+            ClientResponse.id,
+        )
+    )
+
+    records = list(db.scalars(statement).all())
+
+    response_records = [
+        {
+            "id": record.id,
+            "answers": record.answers,
+        }
+        for record in records
+    ]
+
+    return build_project_readiness(
+        project_id=project.id,
+        analysis=analysis,
+        response_records=response_records,
+    )

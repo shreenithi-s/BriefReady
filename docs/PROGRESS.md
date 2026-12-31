@@ -381,3 +381,74 @@ The API contract defines `analysis_updated` as whether the current HTTP request
 committed a new analysis. Duplicate responses retain the original processing
 state but always report `analysis_updated=false`.
 
+
+
+## Phase 6 - Project Readiness Score
+
+Contributor: Anirudh Akshay
+
+Branch: feature/readiness-score
+
+Status: Implemented and tested; awaiting pull request merge.
+
+### Completed implementation
+
+- Deterministic weighted requirement completeness calculation.
+- High, medium and low importance weights of 3, 2 and 1.
+- Overall and category-wise readiness scores.
+- Optional and non-applicable requirement exclusion.
+- Conservative treatment of undetermined applicability.
+- Canonical requirement counting without alias duplication.
+- Preservation of all requirements linked by clarification groups.
+- Dynamic scoring of newly discovered requirements.
+- Reuse of Uncertainty Radar blocker detection.
+- Pending and failed client response processing checks.
+- Independent eligibility validation.
+- Read-only readiness API endpoint.
+- Derived readiness_score in existing project responses.
+
+### Files
+
+- backend/app/readiness_schemas.py
+- backend/app/services/readiness_service.py
+- backend/app/routes/projects.py
+- backend/app/schemas.py
+- backend/tests/test_readiness.py
+- backend/tests/test_readiness_api.py
+- docs/API_CONTRACT.md
+- docs/PROGRESS.md
+
+### Verified testing
+
+- Previous baseline: 62 tests passed.
+- Readiness scoring: 23 tests passed.
+- Readiness API integration: 9 tests passed.
+- Combined verified suite: 94 tests passed in 6.24 seconds.
+- Three additional safety tests passed: rounded-score protection, multiple response rounds and skipped requirement protection.
+- Final combined suite: 97 tests passed.
+
+### Environment
+
+- Windows 11 64-bit.
+- Python 3.14.3.
+- Existing pinned backend dependencies installed successfully.
+- No additional software installations required.
+- No live Gemini API calls required for Phase 6.
+- No database schema migrations.
+- No frontend changes.
+
+### Phase 7 handover
+
+The readiness percentage must never be used as the sole blueprint
+generation condition.
+
+Phase 7 must reuse the readiness service, revalidate the latest
+analysis and response state, require explicit client confirmation,
+and prevent stale confirmation from authorizing blueprint generation.
+
+Optional unresolved items must not become confirmed commitments.
+
+The blueprint must not invent missing client decisions.
+
+Phase 6 is not marked merged until the pull request is successfully
+merged and the main branch regression tests are verified.

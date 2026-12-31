@@ -296,3 +296,133 @@ Phase 5 must consolidate overlapping questions, preserve requirement
 identity, resolve domain uncertainties and retain response history.
 
 The radar endpoint is read-only and does not modify stored analysis.
+
+
+## Phase 6 - Project Readiness Score
+
+### Endpoint
+
+GET /api/projects/{project_id}/readiness
+
+Returns deterministic readiness information calculated from the
+latest stored project analysis and client response processing states.
+
+No Gemini calls or database writes are performed by this endpoint.
+
+### Scoring version
+
+Version: 1.0
+
+Importance weights:
+
+- High: 3
+- Medium: 2
+- Low: 1
+
+Formula:
+
+Readiness = (earned weight / possible weight) * 100
+
+The result is rounded to two decimal places.
+
+### Scoring rules
+
+- Confirmed required requirements earn their full importance weight.
+- Missing, unclear and conflicting required requirements earn zero.
+- Undetermined requirements enter the denominator but earn zero,
+  even when their status is confirmed.
+- Optional requirements are tracked separately and excluded from
+  the core score.
+- Confirmed non-applicable requirements are excluded.
+- If possible weight is zero, score is null, not 100.
+- Stored canonical requirements are counted once.
+- Requirement aliases are metadata and do not add scoring entries.
+- Clarification groups do not merge or remove scored requirements.
+- Dynamically discovered requirements participate in scoring.
+
+### Response fields
+
+| Field | Meaning |
+| --- | --- |
+| project_id | Project identifier |
+| project_type | Dynamically identified project type |
+| domain | Project domain |
+| scoring_version | Version of scoring policy |
+| importance_weights | Configured importance weights |
+| score | Weighted percentage or null |
+| earned_weight | Confirmed required weighted points |
+| possible_weight | Total required and undetermined weight |
+| scored_requirements | Number of requirements included in scoring |
+| confirmed_required | Confirmed required requirement count |
+| unresolved_required | Unresolved required requirement count |
+| undetermined | Requirements with unresolved applicability |
+| total_requirements | Total canonical stored requirements |
+| canonical_alias_count | Number of stored alias mappings |
+| categories | Category-wise scores and requirement counts |
+| blocking_requirements | Required and undetermined blockers |
+| optional_unresolved | Unresolved optional requirements |
+| domain_uncertainties | Outstanding domain-specific uncertainties |
+| pending_response_ids | Responses requiring successful analysis |
+| not_applicable_count | Confirmed non-applicable requirement count |
+| analysis_current | No outstanding response-processing blockers |
+| has_blockers | Whether readiness blockers exist |
+| eligible_for_final_confirmation | Whether final client confirmation may proceed |
+| blueprint_unlocked | Always false during Phase 6 |
+| blocker_reasons | Human-readable blocker explanations |
+
+### Eligibility and safety
+
+The readiness percentage is informational, not an approval threshold.
+
+Eligibility requires:
+
+- A nonzero possible weight.
+- Exact equality of earned and possible weights.
+- No unresolved required requirements.
+- No undetermined applicability.
+- No unresolved domain uncertainties.
+- No outstanding client response processing blockers.
+
+Rounded percentages must never override blocker validation.
+
+A failed, processing or saved non-skip response blocks eligibility
+until successfully analyzed. Unknown processing states are treated
+conservatively. Explicit skip-only saved responses do not introduce
+a processing blocker but do not resolve missing requirements.
+
+When analysis_current is false, the score represents the last
+stored analysis and must be displayed as potentially outdated.
+
+Final client confirmation and execution blueprint generation are
+reserved for Phase 7.
+
+### HTTP status codes
+
+- 200: Readiness calculated successfully.
+- 404: Project not found.
+- 409: Project has not been analyzed.
+- 500: Stored project analysis is invalid.
+
+### Existing project endpoints
+
+ProjectRead.readiness_score is calculated from stored analysis.
+The legacy database readiness_score column is retained for
+compatibility but is not authoritative.
+
+The project list and detail percentages are informational only.
+Use the dedicated readiness endpoint for blocker validation.
+
+### Limitations
+
+The score measures completeness of discovered requirements,
+not guaranteed completeness of all possible project requirements.
+
+Scoring depends on the accuracy of the stored analysis and its
+importance and applicability classifications.
+
+Semantic equivalence and evidence interpretation remain dependent
+on the upstream analysis pipeline.
+
+A successful readiness result is a point-in-time snapshot.
+Phase 7 must revalidate eligibility and bind client confirmation
+to the current analysis before generating a blueprint.
