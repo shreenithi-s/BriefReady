@@ -373,7 +373,7 @@ Automated verification: all 62 backend tests passed in 2.56 seconds using
   changed; the answered question disappeared and remaining question IDs
   stayed stable.
 - Repeating the same submission returned the original response ID with
-  `duplicate=true`, `processing_state=analyzed` and `analysis_updated=false`.
+  `duplicate=true`, `processing_state=analyzed` and initially `analysis_updated=true`. The flag was subsequently corrected to false and verified through automated regression tests.
   It did not create another history record. A stale submission returned 409.
   Final history contained one response.
 
