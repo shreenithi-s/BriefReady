@@ -1,0 +1,18 @@
+﻿{
+  "project_type": "general",
+  "description": "Common requirement categories for client projects",
+  "requirements": [
+    "Project objective",
+    "Target audience",
+    "Project scope",
+    "Expected deliverables",
+    "Functional requirements",
+    "Design preferences",
+    "Timeline and milestones",
+    "Budget constraints",
+    "Client responsibilities",
+    "Acceptance criteria",
+    "Revision expectations",
+    "Dependencies and restrictions"
+  ]
+}
