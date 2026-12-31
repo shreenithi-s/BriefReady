@@ -1,7 +1,7 @@
 # BriefReady Development Progress
 
 ## Current Phase
-Phase 4 - Uncertainty Radar (verified, merge pending)
+Phase 5 - Dynamic Clarification Forms and Iterative Analysis (implemented; automated tests verified)
 
 ## Technology Stack
 - Frontend: Next.js, React, TypeScript, Tailwind CSS
@@ -23,22 +23,14 @@ Phase 4 - Uncertainty Radar (verified, merge pending)
 - docs/
 
 ## Current Status
-Phases 1-3 complete; Phase 4 verified.
-Phase 4 GitHub merge pending.
+Phases 1-4 complete; Phase 4 merged at commit 55cda30.
 
 ## Pending Tasks
-- FastAPI server and health endpoint
-- Database schema
-- Secure Gemini configuration
-- Requirement analysis
-- Uncertainty Radar
-- Dynamic clarification forms
-- Iterative analysis
-- Readiness Score
-- Execution Blueprint
+- Phase 6 readiness score
+- Phase 7 execution blueprint
 - Editable briefs and PDF reports
 - Project history
-- Testing and deployment
+- Deployment
 
 ## Unresolved Errors
 None reported yet.
@@ -336,7 +328,7 @@ Branch: feature/uncertainty-radar
 ### Status
 
 Implementation and live verification complete.
-GitHub pull request and merge pending.
+Merged into main at commit 55cda30 (merge pull request #2).
 
 ### Next Phase
 
@@ -345,4 +337,47 @@ Phase 5 - Dynamic Clarification Forms and Iterative Analysis.
 Finalize UI/UX direction before frontend implementation.
 Preserve dynamic discovery, exact evidence, requirement identity,
 client response history and mandatory blueprint blocking rules.
+
+## Phase 5 - Dynamic Clarification and Iterative Analysis
+
+Implementation status: complete; automated tests pass. A controlled live
+Marine Archive Pilot analysis and one clarification round were verified.
+
+- Added deterministic GET clarification forms with stable revisions.
+- Added typed answer validation, partial answers, explicit skips and
+  non-applicability flags.
+- Added response history and idempotent response submission using the
+  existing ClientResponse JSON storage.
+- Saved submissions before Gemini processing and added reanalysis recovery.
+- Added structured semantic question grouping during explicit analysis;
+  grouped prompts retain requirement IDs and do not remove radar entries.
+- Added conservative identity/evidence reconciliation and conflict handling.
+- No database migration, dependency installation or frontend change was made.
+
+Automated verification: all 62 backend tests passed in 2.56 seconds using
+`backend/.venv`. This included the 35 Phase 1-4 tests and 27 Phase 5/audit tests.
+
+### Controlled Live Verification
+
+- Initial Gemini analysis succeeded after the Gemini wire schema was separated
+  from Phase 5 persistence metadata.
+- Marine Archive Pilot analysis contained 9 requirements: 3 confirmed,
+  2 unclear and 4 missing; 6 were blocking.
+- Five clarification questions were generated. Two related ownership
+  requirements were consolidated into one question.
+- One partial answer specifying CSV, JSON, TIFF and PDF export formats was
+  saved and reanalysed. REQ-004 changed from unclear to confirmed and required
+  while retaining its ID and client evidence.
+- Confirmed requirements increased from 3 to 4, blocking requirements fell
+  from 6 to 5, and active questions fell from 5 to 4. The form revision
+  changed; the answered question disappeared and remaining question IDs
+  stayed stable.
+- Repeating the same submission returned the original response ID with
+  `duplicate=true`, `processing_state=analyzed` and initially `analysis_updated=true`. The flag was subsequently corrected to false and verified through automated regression tests.
+  It did not create another history record. A stale submission returned 409.
+  Final history contained one response.
+
+The API contract defines `analysis_updated` as whether the current HTTP request
+committed a new analysis. Duplicate responses retain the original processing
+state but always report `analysis_updated=false`.
 

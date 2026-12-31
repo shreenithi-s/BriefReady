@@ -114,3 +114,48 @@ def test_dynamic_requirement_discovery_supported():
 
     assert requirement.source == "ai_discovery"
     assert requirement.applicability == "undetermined"
+
+
+def test_gemini_wire_schema_excludes_phase5_persistence_metadata():
+    from app.analysis_schemas import GeminiProjectAnalysis
+    fields = GeminiProjectAnalysis.model_json_schema()["properties"]
+    assert set(fields) == {
+        "project_type", "domain", "summary", "domain_uncertainties",
+        "requirements", "deliverables",
+    }
+
+
+def test_analysis_failure_logs_stage_and_status_without_sensitive_content(monkeypatch, caplog):
+    from app.services import gemini_service
+
+    class UpstreamFailure(Exception):
+        status_code = 400
+
+        def __str__(self):
+            return "secret-key and raw client request must not be logged"
+
+    class Models:
+        def generate_content(self, **kwargs):
+            raise UpstreamFailure()
+
+    class FakeClient:
+        models = Models()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(gemini_service, "GEMINI_API_KEY", "not-a-real-test-key")
+    monkeypatch.setattr(gemini_service, "GEMINI_MODEL", "mock-model")
+    monkeypatch.setattr(gemini_service, "load_knowledge_base", lambda: {})
+    monkeypatch.setattr(gemini_service.genai, "Client", lambda **kwargs: FakeClient())
+    caplog.set_level("ERROR", logger=gemini_service.__name__)
+
+    with pytest.raises(AnalysisError):
+        gemini_service.analyze_request("fictional request content")
+
+    output = caplog.text
+    assert "stage=initial_generation" in output
+    assert "exception_type=UpstreamFailure" in output
+    assert "upstream_status=400" in output
+    assert "secret-key" not in output
+    assert "fictional request content" not in output

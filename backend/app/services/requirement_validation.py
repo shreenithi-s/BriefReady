@@ -1,4 +1,5 @@
-﻿import re
+import hashlib
+import re
 
 from app.analysis_schemas import ProjectAnalysis
 
@@ -9,113 +10,98 @@ def normalize_text(value):
 
 def normalize_requirement(item):
     data = item.model_dump()
-
     if data["status"] == "unclear" and not data["evidence"]:
         data["status"] = "missing"
-
-    if (
-        data["source"] != "client_request"
-        and not data["evidence"]
-        and data["applicability"] == "required"
-    ):
+    if data["source"] != "client_request" and not data["evidence"] and data["applicability"] == "required":
         data["applicability"] = "undetermined"
-
     if data["status"] == "missing":
         data["evidence"] = []
-
     return data
 
 
 def refine_analysis(draft, reviewed, original_request):
+    """Keep identities; semantic equivalence belongs in question metadata."""
     requirements = []
-    used_ids = set()
-    used_names = set()
+    by_id = {}
+    # Alias records are created by this validator, never trusted from model output.
+    aliases = {}
+    canonical_by_signature = {}
 
-    def add_requirement(data):
-        name = normalize_text(data["name"])
-
-        if name in used_names:
-            return
-
-        if data["id"] in used_ids:
-            number = 1
-            while f"EXTRA-{number:03d}" in used_ids:
-                number += 1
-            data["id"] = f"EXTRA-{number:03d}"
-
-        used_ids.add(data["id"])
-        used_names.add(name)
-        requirements.append(data)
+    def add(item):
+        data = normalize_requirement(item)
+        signature = (data["category"].casefold().strip(), data["name"].casefold().strip(),
+                     data["description"].casefold().strip(),
+                     (data["clarification_question"] or "").casefold().strip(),
+                     data["status"], data["applicability"], data["source"], data["importance"])
+        existing = by_id.get(data["id"])
+        if existing is not None:
+            old_words = set(normalize_text(existing["name"] + " " + existing["description"]).split())
+            new_words = set(normalize_text(data["name"] + " " + data["description"]).split())
+            overlap = len(old_words & new_words) / max(1, len(old_words | new_words))
+            if overlap < 0.08:
+                data["id"] = "REQ-" + hashlib.sha256(
+                    (data["name"] + "|" + data["description"]).encode("utf-8")
+                ).hexdigest()[:16]
+                while data["id"] in by_id:
+                    data["id"] += "X"
+                existing = None
+        if existing is None:
+            canonical_id = canonical_by_signature.get(signature)
+            if canonical_id and canonical_id != data["id"]:
+                aliases[data["id"]] = canonical_id
+                canonical = by_id[canonical_id]
+                canonical["evidence"] = list(dict.fromkeys(canonical["evidence"] + data["evidence"]))
+                return
+            by_id[data["id"]] = data
+            requirements.append(data)
+            canonical_by_signature[signature] = data["id"]
+        else:
+            # Same identity: keep the review's fields while retaining valid
+            # exact evidence already present in the draft.
+            evidence = list(dict.fromkeys(existing["evidence"] + data["evidence"]))
+            existing.update(data)
+            existing["evidence"] = evidence
 
     for item in reviewed.requirements:
-        add_requirement(normalize_requirement(item))
-
+        add(item)
     for item in draft.requirements:
-        if normalize_text(item.name) in used_names:
+        if item.id in by_id or item.status == "confirmed" or not item.clarification_question:
             continue
-
-        if item.status == "confirmed":
+        if any(quote not in original_request for quote in item.evidence):
             continue
-
-        if not item.clarification_question:
-            continue
-
-        if any(
-            quote not in original_request
-            for quote in item.evidence
-        ):
-            continue
-
-        data = normalize_requirement(item)
-
-        data["applicability"] = "undetermined"
-
-        add_requirement(data)
-
-    existing_questions = {
-        normalize_text(item["clarification_question"])
-        for item in requirements
-        if item["clarification_question"]
-    }
+        add(item)
 
     uncertainties = list(dict.fromkeys(
-        reviewed.domain_uncertainties
-        + draft.domain_uncertainties
+        item.strip() for item in reviewed.domain_uncertainties + draft.domain_uncertainties
+        if item and item.strip()
     ))
-
-    for index, uncertainty in enumerate(uncertainties, 1):
-        if not uncertainty.strip():
+    question_texts = {normalize_text(item["clarification_question"] or "") for item in requirements}
+    for uncertainty in uncertainties:
+        if normalize_text(uncertainty) in question_texts:
             continue
-
-        if normalize_text(uncertainty) in existing_questions:
+        question = uncertainty if uncertainty.endswith("?") else "Could you clarify this project decision: " + uncertainty.rstrip(".") + "?"
+        identity = "DOMAIN-" + hashlib.sha256(uncertainty.encode("utf-8")).hexdigest()[:12]
+        if identity in by_id:
             continue
-
-        if uncertainty.strip().endswith("?"):
-            question = uncertainty.strip()
-        else:
-            question = (
-                "Could you clarify the following project decision: "
-                + uncertainty.rstrip(".")
-                + "?"
-            )
-
-        add_requirement({
-            "id": f"DOMAIN-{index:03d}",
+        data = {
+            "id": identity,
             "category": "Domain clarification",
             "name": uncertainty,
-            "description": (
-                "A domain-specific decision requiring client clarification."
-            ),
+            "description": "A domain-specific decision requiring client clarification.",
             "status": "missing",
             "applicability": "undetermined",
             "source": "ai_discovery",
             "importance": "medium",
             "evidence": [],
-            "clarification_question": question
-        })
+            "clarification_question": question,
+        }
+        by_id[identity] = data
+        requirements.append(data)
+        question_texts.add(normalize_text(question))
 
     result = reviewed.model_dump()
     result["requirements"] = requirements
     result["domain_uncertainties"] = uncertainties
-
+    result["clarification_groups"] = []
+    result["requirement_aliases"] = aliases
     return ProjectAnalysis.model_validate(result)
