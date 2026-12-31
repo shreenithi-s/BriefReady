@@ -1,7 +1,7 @@
-﻿# BriefReady Development Progress
+# BriefReady Development Progress
 
 ## Current Phase
-Phase 1 - Environment Verification and Initialization
+Phase 4 - Uncertainty Radar (verified, merge pending)
 
 ## Technology Stack
 - Frontend: Next.js, React, TypeScript, Tailwind CSS
@@ -23,8 +23,8 @@ Phase 1 - Environment Verification and Initialization
 - docs/
 
 ## Current Status
-Phase 1 commands provided.
-Awaiting terminal verification.
+Phases 1-3 complete; Phase 4 verified.
+Phase 4 GitHub merge pending.
 
 ## Pending Tasks
 - FastAPI server and health endpoint
@@ -103,10 +103,10 @@ Phase 3 - Gemini API integration and JSON knowledge base.
 ## Current Status
 Phase 1: COMPLETE
 Phase 2: COMPLETE
-Phase 3: PENDING
+Phase 3: COMPLETE
 
 ## Team Collaboration
-- Share source code through a private GitHub repository.
+- Share source code through the team GitHub repository.
 - Never upload API keys, virtual environments or private database records.
 - Maintain this progress file after every phase.
 
@@ -267,4 +267,82 @@ forms, response history and improved question consolidation.
 Phase 6 and Phase 7 must follow docs/API_CONTRACT.md.
 
 Frontend UI/UX must be finalized before frontend implementation.
+
+
+## Phase 3 - Final Verification
+
+- Gemini API connectivity verified.
+- All 20 existing automated tests passed.
+- Phase 3 code available on main.
+
+## Phase 4 - Uncertainty Radar
+
+Developer: Dharshana B
+Branch: feature/uncertainty-radar
+
+### Implementation
+
+- Created structured radar response schemas.
+- Implemented deterministic requirement classification.
+- Separated status from applicability.
+- Identified required and undetermined blockers.
+- Preserved optional and non-applicable decisions.
+- Preserved original evidence and clarification questions.
+- Added GET /api/projects/{project_id}/radar.
+- No additional AI calls or database migrations required.
+
+### Files
+
+- backend/app/radar_schemas.py
+- backend/app/services/uncertainty_radar.py
+- backend/app/routes/projects.py
+- backend/tests/test_uncertainty_radar.py
+- backend/tests/test_api.py
+
+### Verification
+
+- 12 radar service tests passed.
+- 3 new API integration tests passed.
+- All 35 backend tests passed in 1.24 seconds.
+- Live FastAPI health and project creation verified.
+- Radar correctly rejected an unanalyzed project with HTTP 409.
+- Real Gemini analysis and radar generation verified.
+- All five live radar consistency checks passed.
+
+### Live Marine Research Test
+
+- Total requirement entries: 12
+- Confirmed: 3
+- Unclear: 2
+- Missing: 6
+- Conflicting: 1
+- Blocking entries: 9
+- Undetermined applicability: 6
+
+### Known Limitations
+
+- Semantic duplication exists between some requirements and
+  domain clarification entries.
+- Phase 5 must consolidate overlapping questions without
+  discarding distinct requirements.
+- Phase 5 must resolve or update domain uncertainties.
+- Counts are entry counts, not unique decision counts.
+- Temporary Gemini HTTP 503 occurred during live testing.
+- Subsequent analysis succeeded without changing configuration.
+- Bounded retries and user-friendly recovery should be added
+  before deployment.
+- Frontend radar visualization is not implemented yet.
+
+### Status
+
+Implementation and live verification complete.
+GitHub pull request and merge pending.
+
+### Next Phase
+
+Phase 5 - Dynamic Clarification Forms and Iterative Analysis.
+
+Finalize UI/UX direction before frontend implementation.
+Preserve dynamic discovery, exact evidence, requirement identity,
+client response history and mandatory blueprint blocking rules.
 

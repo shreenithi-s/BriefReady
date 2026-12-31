@@ -70,3 +70,97 @@ def test_invalid_input(client):
         "original_request": ""
     })
     assert response.status_code == 422
+
+
+def test_radar_missing_project(client):
+    response = client.get(
+        "/api/projects/invalid-id/radar"
+    )
+    assert response.status_code == 404
+
+
+def test_radar_requires_analysis(client):
+    created = client.post("/api/projects", json={
+        "title": "Radar Test",
+        "original_request": "Build a website"
+    }).json()
+
+    response = client.get(
+        "/api/projects/" + created["id"] + "/radar"
+    )
+
+    assert response.status_code == 409
+
+
+def test_radar_success(client, monkeypatch):
+    from app.analysis_schemas import ProjectAnalysis
+    from app.routes import projects
+
+    analysis = ProjectAnalysis.model_validate({
+        "project_type": "Website",
+        "domain": "Retail",
+        "summary": "Retail website project",
+        "domain_uncertainties": [],
+        "deliverables": ["Website"],
+        "requirements": [
+            {
+                "id": "R1",
+                "category": "Scope",
+                "name": "Website",
+                "description": "Build a website",
+                "status": "confirmed",
+                "applicability": "required",
+                "source": "client_request",
+                "importance": "high",
+                "evidence": ["Build a website"],
+                "clarification_question": None
+            },
+            {
+                "id": "R2",
+                "category": "Timeline",
+                "name": "Deadline",
+                "description": "Delivery deadline",
+                "status": "missing",
+                "applicability": "required",
+                "source": "knowledge_base",
+                "importance": "high",
+                "evidence": [],
+                "clarification_question": "When is delivery due?"
+            }
+        ]
+    })
+
+    monkeypatch.setattr(
+        projects,
+        "analyze_request",
+        lambda request: analysis
+    )
+
+    created = client.post("/api/projects", json={
+        "title": "Radar Integration",
+        "original_request": "Build a website"
+    }).json()
+
+    project_id = created["id"]
+
+    analyzed = client.post(
+        "/api/projects/" + project_id + "/analyze"
+    )
+
+    assert analyzed.status_code == 200
+
+    response = client.get(
+        "/api/projects/" + project_id + "/radar"
+    )
+
+    assert response.status_code == 200
+
+    radar = response.json()
+
+    assert radar["project_id"] == project_id
+    assert radar["counts"]["total"] == 2
+    assert radar["counts"]["confirmed"] == 1
+    assert radar["counts"]["missing"] == 1
+    assert radar["counts"]["blocking"] == 1
+    assert radar["has_blockers"] is True
+    assert radar["blocking_requirements"][0]["id"] == "R2"
