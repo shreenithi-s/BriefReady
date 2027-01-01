@@ -1,7 +1,7 @@
 # BriefReady Development Progress
 
 ## Current Phase
-Phase 5 - Dynamic Clarification Forms and Iterative Analysis (implemented; automated tests verified)
+Phase 9 – Batch 44 final verification complete. GitHub handoff prepared.
 
 ## Technology Stack
 - Frontend: Next.js, React, TypeScript, Tailwind CSS
@@ -23,14 +23,12 @@ Phase 5 - Dynamic Clarification Forms and Iterative Analysis (implemented; autom
 - docs/
 
 ## Current Status
-Phases 1-4 complete; Phase 4 merged at commit 55cda30.
+The structured brief API, editor, PDF download, and history improvements passed
+final local verification. The proposed GitHub handoff awaits separate approvals.
 
 ## Pending Tasks
-- Phase 6 readiness score
-- Phase 7 execution blueprint
-- Editable briefs and PDF reports
-- Project history
-- Deployment
+- Phase 9 staging, commit, push, pull request, and merge after separate approval
+- Phase 10 production authentication, authorization, hardening, and deployment
 
 ## Unresolved Errors
 None reported yet.
@@ -603,3 +601,255 @@ verification results must be recorded in the Phase 8 pull request.
 - Authentication and production authorization are not implemented.
 - Editable briefs and PDF export remain Phase 9 work.
 - Final deployment and release validation remain Phase 10 work.
+
+## Phase 9 – Batch 40, Command 751
+
+Implemented deterministic structured brief generation, retrieval, and narrative
+editing. Drafts include requirement classifications, outstanding decisions, the
+last analyzed readiness score, and clarification processing states. Finalized
+snapshots require the existing revision-bound explicit confirmation. A saved
+snapshot becomes stale when relevant project data changes. A valid newly
+available Blueprint also invalidates the earlier snapshot.
+
+The brief uses the existing nullable text column and a versioned JSON envelope.
+Source and edit revisions are independent. SQLite checks both under a single
+write transaction. Regeneration carries notes forward. Acknowledged legacy
+conversion preserves the original text, and invalid structured storage produces a
+generic error while preserving the record. The project list and detail return
+null for structured brief storage. The dedicated endpoint exposes freshness.
+
+New files
+
+- `backend/app/brief_schemas.py`
+- `backend/app/services/brief_service.py`
+- `backend/app/routes/briefs.py`
+- `backend/tests/test_briefs.py`
+
+Updated files
+
+- `backend/app/main.py`
+- `backend/app/schemas.py`
+- `backend/tests/test_api.py`
+- `docs/API_CONTRACT.md`
+- `docs/PROGRESS.md`
+
+Verification
+
+- Focused brief and project API tests passed, **34 tests** in 5.18 seconds.
+- Full backend regression passed, **175 tests** in 24.41 seconds, including 26
+  additional tests compared with the reported 149-test baseline.
+- Verified exact multiline Unicode request preservation, draft and finalized
+  state, pending clarifications, canonical revisions, no-op retries, stale
+  edits, simultaneous SQLite writes, and legacy conversion. A mocked workflow
+  covered analysis through clarification, confirmation, Blueprint generation,
+  brief regeneration, and history retrieval.
+- Tests used disposable SQLite databases and in-process API clients. The
+  test runner redirected FastAPI startup to a disposable database and bypassed
+  local Gemini configuration.
+
+Known limitations
+
+- At Batch 40, the web form still trimmed requests before submission. Batch 41
+  preserves the submitted text. Historical whitespace loss cannot be recovered.
+- Budget and timeline extraction is conservative because analysis stores
+  evidence-linked requirements instead of typed budget and timeline fields.
+- Batch 41 covers the editor, copy action, and workspace refresh behavior. PDF,
+  browser verification, and GitHub operations are still pending.
+
+## Phase 9 – Batch 41 editable project brief interface
+
+The project workspace renders a structured brief with draft, finalized, stale,
+and legacy states. It displays analysis freshness and pending review before the
+document. Only overview and objective notes are editable. Source changes refresh
+the saved snapshot while preserving local notes. Edit conflicts require the user
+to compare the latest saved copy and explicitly save the reconciled notes.
+Clipboard export rechecks the saved brief and identifies its status and
+provenance. Project creation preserves surrounding whitespace, line breaks, and
+Unicode from the submitted form.
+
+### Verification
+
+- Backend regression passed, **175 tests** in 8.34 seconds.
+- Frontend TypeScript and ESLint passed. The Next.js 16.5.3 Turbopack production
+  build passed from an isolated source copy that excluded local environment files.
+- Browser testing used the production build with a disposable SQLite database
+  and mocked AI. Verified generation, saving, reopening, unsaved note retention,
+  formatted draft and stale clipboard output, two-tab conflicts and reconciliation,
+  regeneration, legacy conversion, multiline Unicode input preservation,
+  clarification, scope confirmation, Blueprint refresh, API errors, and the
+  brief's offline refresh controls.
+- Checked keyboard save, disclosure, focus order, and visible focus in Chromium.
+  The mobile, tablet, and desktop checks used 390, 768, and 1440 CSS-pixel frames.
+  The document and editor fit all three frames without horizontal overflow.
+- Browser checks exercised clarification submission. The reanalysis completion
+  path uses the same refresh callback and has backend regression coverage.
+
+### Local walkthrough
+
+With the backend running, run `npm run dev` from `frontend`. Open
+`http://localhost:3000/projects`, choose an analyzed test project, and follow
+**Open project brief**. Generate a brief, enter an overview or objective note,
+save it, and copy the saved brief. For conflict testing, open the same test
+project in a second tab, save there, and then save in the first tab. Use
+**Refresh brief** to compare the saved notes before deciding which edits to keep.
+
+Unsaved notes live in the current tab's memory, while saved notes persist in
+SQLite. Clipboard behavior was verified in Chromium. Batch 42 will add
+revision-checked PDF export from the saved document.
+
+## Phase 9 – Batch 42 PDF generation and download
+
+Implemented revision-checked PDF export for saved draft and finalized briefs.
+The endpoint captures a consistent read-only snapshot and releases SQLite
+before rendering. ReportLab generates a light A4 document in memory. The
+document uses repeating page headers and footers, wraps multiline and long
+unbroken text, and keeps short requirements and clarification rounds together
+when possible. It includes analysis freshness, source provenance, and
+separately labeled user-authored notes.
+
+The workspace Download PDF action requires saved notes and a current brief.
+It checks both revisions, handles stale and concurrent edit errors, validates
+the server filename, and releases the download object URL. The backend escapes
+document text, restricts the attachment filename, and rejects characters it
+cannot render faithfully instead of substituting glyphs.
+
+### Verification
+
+- Focused PDF suite passed, **17 tests** in 4.59 seconds.
+- Full backend regression passed, **192 tests** in 11.19 seconds.
+- TypeScript, ESLint, and an isolated Next.js 16.5.3 production build passed.
+  The isolated copy excluded local environment files.
+- Poppler rendered the four-page draft and three-page finalized fixtures.
+  Visual inspection confirmed A4 margins, readable pagination, repeating
+  headers and footers, wrapped long text, the rupee sign, accented text, and
+  literal angle-bracket markup.
+- Chromium recorded a completed draft download with the expected safe
+  filename. Verified the unsaved and stale gates, an older edit revision
+  rejected after a save in another tab, and a generic message for a simulated
+  renderer failure. Backend fixtures also verified finalized export.
+- Temporary SQLite databases and mocked AI were used for verification. The
+  test fixtures and rendered samples are outside the Git diff.
+
+### Known limitations and follow-up
+
+- PDF coverage depends on available embeddable font faces. Arial was verified
+  on Windows. The bundled Vera fallback lacks the rupee glyph. Full Unicode
+  shaping and bidirectional layout remain outside this renderer's coverage.
+- Batch 43 will verify reopening projects and retaining analysis, clarification
+  history, and saved briefs across navigation and restart.
+- At the end of Batch 42, clipboard fallback, the separate reanalysis button,
+  finalized browser download, and the final in-place build remained open.
+
+## Phase 9 – Batch 43 project history and end-to-end persistence
+
+Extended the existing project list and workspace. The list shows which projects
+are awaiting analysis and labels scores as readiness from saved analysis. It
+fetches one project list and loads per-project freshness on open. The workspace
+links directly to analysis, response history, readiness, and the brief.
+Historical rounds show saved questions, answers, processing states, pending
+corrections, and superseded answers. The readiness panel marks the score as
+historical while clarification analysis is pending.
+
+The confirmation and Blueprint panels reuse successful revision-validated
+responses. They fetch the current Blueprint after confirmation and allow a
+replacement when a previous Blueprint is stale and the backend allows
+generation. No production backend or database schema changes were needed.
+
+### Verification
+
+- Two focused integration tests passed in 23.61 seconds. Each stopped a real
+  loopback Uvicorn subprocess and opened a separate process against the same
+  temporary SQLite file. They compared saved IDs, titles, exact requests,
+  analysis, Radar, questions, response records, readiness, confirmation, valid
+  Blueprint, brief snapshots, and source and edit revisions. The tests also
+  checked a persisted failed round and stale brief, concurrent edit rejection,
+  preserved notes during regeneration, and current PDF contents. Reopening and
+  exporting saved results left the mock AI call log unchanged.
+- Full backend regression passed, **194 tests** in 32.41 seconds, up from
+  the 192-test baseline. TypeScript, ESLint, and an isolated Next.js 16.5.3
+  production build passed. The isolated build excluded environment files.
+- Chromium completed creation through draft brief, correction, separate
+  reanalysis, readiness, confirmation, Blueprint, regeneration, saved notes,
+  clipboard copy, and finalized PDF download. The downloaded three-page A4
+  file contained the finalized status, saved notes, and Blueprint summary.
+- Verified refresh, returning to the list, reopening, project isolation, and
+  unsaved-note retention through navigation and a real backend interruption.
+  After restarting the temporary backend, a fresh tab recovered the saved
+  project and a second incomplete project could be continued. Recovering the
+  saved project did not invoke mocked AI. The reopened tab showed no console
+  errors. The browser application itself was not restarted.
+
+### Remaining verification and deployment
+
+- Batch 44 covers the clipboard fallback, final in-place production build,
+  responsive checks, and the final regression and review.
+- Phase 10 needs to verify embeddable font availability on the deployment
+  host. The Windows check used Arial. ReportLab's Vera fallback has limited
+  coverage, including no rupee glyph. Additional font resources require
+  approval and an embedding and licensing review.
+
+## Phase 9 – Batch 44 final verification and handoff
+
+Verified `feature/project-briefs` against baseline `d328f26`. Phase 9 includes
+structured briefs and their persisted notes, read-only revision-checked PDF
+export, structured Copy, and project history with restart persistence.
+The final browser check found that a global anchor rule overrode the intended
+charcoal text on olive homepage and navigation actions. Removing that override
+restored the original design. Chromium measured 1.33:1 before the fix and
+12.26:1 after the fix.
+
+### Final checks
+
+- The backend suite passed **197 tests**, preserving the 194-test baseline and
+  adding three budget and timeline cases. Tests ran in the existing virtual
+  environment with isolated SQLite databases and mocked AI.
+- TypeScript with no emit, ESLint, and the **in-place** Next.js 16.5.3 production
+  build passed from `frontend`. The validation process supplied a loopback API
+  URL, skipped local dotenv files, blocked external connections, and disabled
+  Next.js telemetry.
+- Chromium checked the homepage and navigation, project list, new project
+  form, draft workspace and clarification form, and finalized workspace at
+  390px, 768px, and 1440px. All 15 measured page and width combinations fit
+  within the viewport. Reviewed response history, readiness and confirmation,
+  the Blueprint, note editor, and download controls. Keyboard checks included
+  navigation, form focus, clarification controls, and visible focus outlines.
+- Verified normal Copy for draft and finalized briefs. Forced a Clipboard API
+  rejection in a loopback test harness and verified fallback selection, failure
+  feedback, and keyboard copy of a stale snapshot with its historical label and
+  exact original request. Verified that unsaved notes block saved brief copying.
+- The separate reanalysis button, finalized browser PDF download, and actual
+  backend restart persistence were verified in Batch 43. Final regression also
+  exercised revision conflicts, blocked confirmation, Blueprint caching, and
+  persistence after restarting the temporary backend.
+
+### Budget and timeline investigation
+
+The History Browser Voyage request contained a fixture amount of ₹50,000. The
+history mock returned only archive and export-format requirements. That explains
+the amount's presence in the original request and its absence from the confirmed
+scope. Production brief and PDF logic do not supply a fixed budget or deadline.
+The homepage's sample delivery timeline is illustrative UI copy.
+
+The production prompts direct the model to consider budget and timeline, retain
+exact evidence, and leave ambiguous or missing decisions open. The three new
+mocked cases verified that supported confirmed constraints appear in the
+structured brief and PDF, omitted constraints stay in the original request, and
+unclear or missing constraints do not become commitments. Live model extraction
+accuracy was outside this verification.
+
+### Security and Phase 10
+
+- The review covered the complete Phase 9 diff, including new files. The staging
+  area was empty. Local dotenv files, SQLite databases, samples, dependencies,
+  and generated build files are excluded from the proposed change set. Lock
+  files stayed at the baseline, and test fixture servers are standalone test
+  entry points.
+- The brief API validates edits and checks both source and edit revisions under
+  a transaction. PDF export validates freshness before rendering, escapes user
+  text, and restricts attachment filenames. The workspace keeps draft edits
+  scoped to their project and retains them in the original tab.
+- Phase 10 requires production authentication, per-project authorization,
+  private data handling, and deployment checks. Verify an approved, licensed
+  embeddable font pair and its glyph coverage on the Linux host. Windows Arial
+  passed the local check, the bundled Vera fallback lacks ₹, and Copy preserves
+  unsupported text while PDF export returns a safe error.

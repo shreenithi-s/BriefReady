@@ -16,9 +16,11 @@ import BlueprintView from "./BlueprintView";
 export default function BlueprintPanel({
   projectId,
   expectedRevision,
+  onGenerated,
 }: {
   projectId: string;
   expectedRevision: string;
+  onGenerated: () => void;
 }) {
   const [status, setStatus] =
     useState<BlueprintStatus | null>(null);
@@ -68,7 +70,7 @@ export default function BlueprintPanel({
       !status ||
       !status.blueprint_unlocked ||
       status.revision !== expectedRevision ||
-      status.state !== "not_generated" ||
+      (status.state !== "not_generated" && status.state !== "stale") ||
       lock.current
     ) return;
 
@@ -77,12 +79,12 @@ export default function BlueprintPanel({
     setError("");
 
     try {
-      await blueprintApi.generate(
+      const result = await blueprintApi.generate(
         projectId,
         status.revision,
       );
-
-      refresh();
+      setStatus(result);
+      onGenerated();
     } catch (err) {
       setStatus(null);
 
@@ -104,7 +106,7 @@ export default function BlueprintPanel({
   const canGenerate =
     revisionMatches &&
     status?.blueprint_unlocked &&
-    status.state === "not_generated";
+    (status.state === "not_generated" || status.state === "stale");
 
   const currentBlueprint =
     revisionMatches &&
@@ -202,7 +204,9 @@ export default function BlueprintPanel({
 
             {busy
               ? "Generating Blueprint..."
-              : "Generate Execution Blueprint"}
+              : status?.state === "stale"
+                ? "Regenerate Execution Blueprint"
+                : "Generate Execution Blueprint"}
           </Button>
         </div>
       )}

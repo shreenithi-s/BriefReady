@@ -19,8 +19,10 @@ import BlueprintPanel from "@/components/blueprint/BlueprintPanel";
 
 export default function ReadinessPanel({
   projectId,
+  onSourceChanged,
 }: {
   projectId: string;
+  onSourceChanged: () => void;
 }) {
   const [readiness, setReadiness] =
     useState<ProjectReadiness | null>(null);
@@ -173,6 +175,12 @@ export default function ReadinessPanel({
             </div>
           </div>
 
+          {!readiness.analysis_current && (
+            <p role="status" className="border border-[#d9aa75] p-4 text-sm text-[#d9aa75]">
+              Clarification analysis is pending. This score reflects the last saved analysis.
+            </p>
+          )}
+
           <CategoryBreakdown categories={readiness.categories} />
 
           <ReadinessBlockers readiness={readiness} />
@@ -183,13 +191,17 @@ export default function ReadinessPanel({
             status={confirmation}
             scope={scope}
             eligible={readiness.eligible_for_final_confirmation}
-            onConfirmed={refresh}
+            onConfirmed={(result) => {
+              setConfirmation((current) => current?.revision === result.revision ? result : current);
+              onSourceChanged();
+            }}
           />
 
           <BlueprintPanel
-            key={"blueprint-" + confirmation.revision}
+            key={`${confirmation.revision}-${confirmation.blueprint_unlocked}`}
             projectId={projectId}
             expectedRevision={confirmation.revision}
+            onGenerated={onSourceChanged}
           />
         </>
       )}

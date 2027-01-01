@@ -23,7 +23,7 @@ export default function ConfirmationPanel({
   status: ConfirmationStatus;
   scope: Requirement[];
   eligible: boolean;
-  onConfirmed: () => void;
+  onConfirmed: (result: ConfirmationStatus) => void;
 }) {
   const [approved, setApproved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -43,13 +43,13 @@ export default function ConfirmationPanel({
     setError("");
 
     try {
-      await readinessApi.confirm(projectId, {
+      const result = await readinessApi.confirm(projectId, {
         revision: status.revision,
         confirmed: true,
       });
 
       setApproved(false);
-      onConfirmed();
+      onConfirmed(result);
     } catch (err) {
       setApproved(false);
       setError(
