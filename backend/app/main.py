@@ -8,7 +8,10 @@ from fastapi.exceptions import RequestValidationError
 from sqlalchemy import text
 from starlette.responses import JSONResponse
 
-from app.database import Base, engine
+from app.database import engine
+from app.deployment_config import cors_origins, production_mode
+from app.startup import prepare_database
+from app.services.brief_pdf import _pdf_fonts
 from app.models import project
 from app.protection import ProjectBodyLimit, ai_protection, safe_access_log
 from app.routes.briefs import router as briefs_router
@@ -20,7 +23,12 @@ from app.routes.confirmation import router as confirmation_router
 async def lifespan(app: FastAPI):
     ai_protection()
     logging.getLogger("uvicorn.access").addFilter(safe_access_log)
-    Base.metadata.create_all(bind=engine)
+    if production_mode():
+        glyphs = _pdf_fonts()
+        required = {0x20B9, 0x2014, 0x201C, 0x201D, 0x00E9}
+        if not required.issubset(glyphs):
+            raise RuntimeError("Production PDF fonts lack required glyph coverage.")
+    prepare_database(engine)
     yield
 
 app = FastAPI(
@@ -52,7 +60,7 @@ async def prevent_project_response_caching(request: Request, call_next):
 app.add_middleware(ProjectBodyLimit)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=cors_origins(),
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],

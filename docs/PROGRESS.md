@@ -1014,3 +1014,20 @@ Remaining production requirements:
 - Retain Batch 52 single-instance limits until shared coordination is implemented.
 
 Status: Local compatibility verification passed; production migration pending.
+
+## Batch 54 - PDF and production configuration
+
+- Configurable embeddable regular and bold PDF fonts.
+- Existing literal rendering and pagination preserved.
+- Required production glyph coverage checked at startup.
+- Configurable frontend CORS origins.
+- Production PostgreSQL requirement.
+- Alembic revision and required schema validation.
+- Legacy SQLite schema validation.
+- Local backend regression and disposable PostgreSQL startup passed.
+
+Remaining deployment requirements:
+- Verify licensed font availability on the actual Linux host.
+- Complex-script shaping and bidirectional rendering remain unsupported.
+- Complete production data migration and deployment verification.
+- Retain single-instance limits until shared coordination is implemented.

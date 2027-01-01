@@ -1124,3 +1124,22 @@ Existing SQLite databases require an explicit backup and schema upgrade using mi
 
 Do not run migration utilities against active production databases.
 The synthetic migration rehearsal does not constitute production data migration.
+
+## Batch 54 - Production configuration
+
+BRIEFREADY_ENV=production requires PostgreSQL and explicit HTTPS
+frontend origins in BRIEFREADY_CORS_ORIGINS.
+
+Configure multiple frontend origins as a comma-separated list.
+
+BRIEFREADY_PDF_FONT_REGULAR and BRIEFREADY_PDF_FONT_BOLD optionally
+select an approved embeddable TrueType font pair.
+
+Production startup checks required PDF glyph coverage and database
+migration state. Run Alembic upgrade head before starting PostgreSQL.
+
+Existing SQLite databases require the documented legacy migrations.
+No automatic destructive schema upgrades are performed.
+
+Unsupported complex scripts retain the existing PDF error behavior.
+Copy remains available for complete Unicode text.
