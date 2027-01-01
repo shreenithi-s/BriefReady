@@ -42,3 +42,14 @@ Do not deploy this unverified checkpoint.
 - Batch 52 remains unaccepted.
 - No live Gemini or Supabase verification performed.
 
+
+## Chrome regression resolution
+
+- Corrected browser navigation synchronization.
+- Preserved the strict private-content assertion.
+- All 14 frontend integration tests passed.
+- Both Chrome regression tests passed.
+- Zero failures and zero skipped tests.
+- Frontend regression exit code: 0.
+- Live services were not used.
+

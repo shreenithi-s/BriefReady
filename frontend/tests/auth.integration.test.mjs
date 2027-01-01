@@ -468,10 +468,15 @@ async function browserChecks(t, executable, fixture, origin, mode = "google", li
       assert.equal(await alice.evaluate("location.pathname"), "/");
       const signedOutDocument = await alice.evaluate("performance.timeOrigin");
       await alice.evaluate("history.back()");
-      await waitFor(() => alice.evaluate(`performance.timeOrigin !== ${signedOutDocument}`),
-        "Chrome did not navigate back after sign-out");
-      await waitFor(() => alice.evaluate("['/', '/sign-in'].includes(location.pathname)"),
-        "Back navigation did not return to a public page");
+      assert.equal(typeof signedOutDocument, "number");
+      await waitFor(async () => {
+        const currentDocument = await alice.evaluate("performance.timeOrigin");
+        return typeof currentDocument === "number" &&
+          currentDocument !== signedOutDocument;
+      }, "Chrome did not navigate back after sign-out");
+      await waitFor(() => alice.evaluate(
+        "['/', '/sign-in'].includes(location.pathname) && document.readyState === 'complete' && !!document.body"
+      ), "Back navigation did not return to a ready public page");
       assert.equal(await alice.evaluate("document.body.innerText.includes('Bob’s private brief')"), false);
       await alice.send("Page.navigate", { url: `${origin}/projects` });
       await textOn(alice, signInText);
