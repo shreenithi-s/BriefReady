@@ -1,4 +1,5 @@
-﻿from datetime import datetime, timedelta, timezone
+from app.transactions import begin_read_snapshot, begin_write_transaction
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -133,7 +134,7 @@ def build_blueprint_status(project, analysis, confirmation):
 def release_generation(db, project_id, owner_id, token):
     db.rollback()
 
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    begin_write_transaction(db)
 
     project = find_owned_project(db, project_id, owner_id)
 
@@ -158,7 +159,7 @@ def get_blueprint(
     owner_id: str = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
-    db.connection().exec_driver_sql("BEGIN")
+    begin_read_snapshot(db)
 
     project, analysis, records, confirmation = (
         load_confirmation_context(db, project_id, owner_id)
@@ -182,7 +183,7 @@ def create_blueprint(
     db: Session = Depends(get_db),
     admit=Depends(ai_admission),
 ):
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    begin_write_transaction(db)
 
     project, analysis, records, confirmation = (
         load_confirmation_context(db, project_id, owner_id)
@@ -265,7 +266,7 @@ def create_blueprint(
             detail="Blueprint generation unavailable",
         ) from exc
 
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    begin_write_transaction(db)
 
     try:
         project, analysis, records, confirmation = (

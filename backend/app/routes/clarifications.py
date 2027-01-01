@@ -1,3 +1,4 @@
+from app.transactions import begin_read_snapshot, begin_write_transaction
 import hashlib
 import json
 from uuid import uuid4
@@ -151,7 +152,7 @@ def get_clarifications(
     owner_id: str = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
-    db.connection().exec_driver_sql("BEGIN")
+    begin_read_snapshot(db)
     project = require_owned_project(db, project_id, owner_id)
     analysis = _analysis(project)
     state = [{"id": row.id, "round": row.round_number, "answers": row.answers}
@@ -165,7 +166,7 @@ def get_response_history(
     owner_id: str = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
-    db.connection().exec_driver_sql("BEGIN")
+    begin_read_snapshot(db)
     require_owned_project(db, project_id, owner_id)
     return ResponseHistory(project_id=project_id, responses=[
         ResponseRecord(id=row.id, project_id=row.project_id, round_number=row.round_number,
@@ -181,7 +182,7 @@ def submit_responses(
     admit=Depends(ai_admission),
 ):
     # SQLite write lock serializes idempotency check + insert across workers.
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    begin_write_transaction(db)
     project = require_owned_project(db, project_id, owner_id)
     analysis = _analysis(project)
     records = _records(db, project_id)
@@ -239,7 +240,8 @@ def submit_responses(
     if analyze:
         admit(owner_id, project_id, "reanalysis")
     round_number = max((row.round_number for row in records), default=0) + 1
-    row = ClientResponse(id=str(uuid4()), project_id=project_id, round_number=round_number,
+    row = ClientResponse(id=str(uuid4()), project_id=project_id,
+        idempotency_key=payload.idempotency_key, round_number=round_number,
         answers={"idempotency_key": payload.idempotency_key, "form_revision": payload.form_revision,
                  "request_hash": _hash(payload.model_dump(mode="json")),
                  "processing_state": "processing" if analyze else "saved", "answers": saved_answers})
@@ -253,7 +255,7 @@ def submit_responses(
 
     analysis_snapshot = analysis.model_dump(mode="json")
     analysis_hash = _hash(analysis_snapshot)
-    db.connection().exec_driver_sql("BEGIN")
+    begin_read_snapshot(db)
     project = require_owned_project(db, project_id, owner_id)
     history_snapshot = _history(_records(db, project_id))
     original_request = project.original_request
@@ -262,7 +264,7 @@ def submit_responses(
         updated = reanalyze(original_request, analysis, history_snapshot)
         updated = _preserve_history_conflicts(updated, history_snapshot)
     except Exception:
-        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        begin_write_transaction(db)
         require_owned_project(db, project_id, owner_id)
         row = db.get(ClientResponse, response_id)
         row.answers = {**row.answers, "processing_state": "failed"}
@@ -271,7 +273,7 @@ def submit_responses(
             processing_state="failed", analysis_updated=False,
             detail="Answers were saved; analysis failed and can be retried.")
 
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    begin_write_transaction(db)
     project = require_owned_project(db, project_id, owner_id)
     if _stored_analysis_hash(project) != analysis_hash or _history(_records(db, project_id)) != history_snapshot:
         row = db.get(ClientResponse, response_id)
@@ -297,7 +299,7 @@ def retry_reanalysis(
     db: Session = Depends(get_db),
     admit=Depends(ai_admission),
 ):
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    begin_write_transaction(db)
     project = require_owned_project(db, project_id, owner_id)
     analysis = _analysis(project)
     records = _records(db, project_id)
@@ -323,7 +325,7 @@ def retry_reanalysis(
         project = require_owned_project(db, project_id, owner_id)
         return AnalysisResult(project_id=project_id_value, processing_state="failed",
                               analysis=project.analysis)
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    begin_write_transaction(db)
     project = require_owned_project(db, project_id, owner_id)
     if _stored_analysis_hash(project) != snapshot_hash or _history(_records(db, project_id)) != history:
         db.rollback()

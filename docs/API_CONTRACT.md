@@ -1,4 +1,4 @@
-﻿# BriefReady Shared API Contract
+# BriefReady Shared API Contract
 
 ## Backend
 
@@ -1112,3 +1112,15 @@ Leave old records private until ownership is verified. Test parallel submits,
 revision conflicts, rollback, lease expiry and concurrent render reads with
 independent connections. Plan a write freeze, final backup, cutover validation
 and explicit rollback before importing or changing real project records.
+
+## Batch 53 - Database configuration
+
+Set DATABASE_URL to a PostgreSQL connection URL to use PostgreSQL.
+Leave DATABASE_URL unset to retain the SQLite fallback.
+
+For a new PostgreSQL database, run Alembic upgrade head from the backend directory before starting the application.
+
+Existing SQLite databases require an explicit backup and schema upgrade using migrations/0002_response_idempotency.py with the --database argument.
+
+Do not run migration utilities against active production databases.
+The synthetic migration rehearsal does not constitute production data migration.

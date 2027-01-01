@@ -1,3 +1,4 @@
+from app.transactions import begin_read_snapshot, begin_write_transaction
 from datetime import datetime, timezone
 from secrets import token_hex
 from typing import Annotated
@@ -89,7 +90,7 @@ def get_brief(
 ):
     response.headers["Cache-Control"] = "no-store"
     with db.begin():
-        db.connection().exec_driver_sql("BEGIN")
+        begin_read_snapshot(db)
         _, _, current = _load(db, project_id, owner_id)
         return current
 
@@ -110,7 +111,7 @@ def download_brief_pdf(
     # Release the SQLite snapshot before starting any rendering.
     try:
         with db.begin():
-            db.connection().exec_driver_sql("BEGIN")
+            begin_read_snapshot(db)
             _, source, current = _load(db, project_id, owner_id)
             document = current.brief
             if document is None:
@@ -149,7 +150,7 @@ def generate_brief(
 ):
     response.headers["Cache-Control"] = "no-store"
     with db.begin():
-        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        begin_write_transaction(db)
         project, source, current = _load(db, project_id, owner_id)
         source = _check_revisions(source, current, payload.expected_source_revision, payload.expected_edit_revision)
 
@@ -179,7 +180,7 @@ def update_brief(
 ):
     response.headers["Cache-Control"] = "no-store"
     with db.begin():
-        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        begin_write_transaction(db)
         project, source, current = _load(db, project_id, owner_id)
         source = _check_revisions(source, current, payload.expected_source_revision, payload.expected_edit_revision)
 

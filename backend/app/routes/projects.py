@@ -1,3 +1,4 @@
+from app.transactions import begin_read_snapshot, begin_write_transaction
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -55,7 +56,7 @@ def analyze_project(
     db: Session = Depends(get_db),
     admit=Depends(ai_admission),
 ):
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    begin_write_transaction(db)
     project = require_owned_project(db, project_id, owner_id)
 
     if project.analysis is not None:
@@ -77,7 +78,7 @@ def analyze_project(
             )
         )
 
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    begin_write_transaction(db)
     project = require_owned_project(db, project_id, owner_id)
 
     if project.analysis is not None:
@@ -148,7 +149,7 @@ def get_project_readiness(
 ):
     # Read analysis and response history in one SQLite
     # transaction so both belong to a consistent snapshot.
-    db.connection().exec_driver_sql("BEGIN")
+    begin_read_snapshot(db)
 
     project = require_owned_project(db, project_id, owner_id)
 

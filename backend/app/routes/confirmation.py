@@ -1,4 +1,5 @@
-﻿from fastapi import APIRouter, Depends, HTTPException
+from app.transactions import begin_read_snapshot, begin_write_transaction
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -86,7 +87,7 @@ def get_confirmation(
     owner_id: str = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
-    db.connection().exec_driver_sql("BEGIN")
+    begin_read_snapshot(db)
 
     _, _, _, status = load_confirmation_context(
         db,
@@ -107,7 +108,7 @@ def confirm_project(
     owner_id: str = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    begin_write_transaction(db)
 
     project, analysis, records, status = (
         load_confirmation_context(db, project_id, owner_id)
