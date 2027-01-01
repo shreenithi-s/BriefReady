@@ -981,3 +981,11 @@ accuracy was outside this verification.
   embeddable font pair and its glyph coverage on the Linux host. Windows Arial
   passed the local check, the bundled Vera fallback lacks ₹, and Copy preserves
   unsupported text while PDF export returns a safe error.
+
+## Batch 52 verification result
+
+Local regression verification completed successfully:
+249 backend tests and 14 frontend integration tests passed.
+Production build, TypeScript, ESLint and Chrome regression passed.
+Final acceptance is subject to maintainer review.
+
