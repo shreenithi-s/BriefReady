@@ -94,7 +94,7 @@ def build_clarification_form(project_id: str, analysis: ProjectAnalysis,
             text=text,
             reason=(f"The analysis marks {unresolved[0].name} as "
                     f"{unresolved[0].status}; the answer will clarify this decision."),
-            priority=unresolved[0].importance,
+            priority=max((item.importance for item in unresolved), key={"low": 0, "medium": 1, "high": 2}.__getitem__),
             blocking=any(item.applicability in ("required", "undetermined") for item in unresolved),
             input_type=_input_type(unresolved[0]),
             options=[],
@@ -102,7 +102,14 @@ def build_clarification_form(project_id: str, analysis: ProjectAnalysis,
         )
         questions.append(question)
 
-    questions.sort(key=lambda item: (not item.blocking, item.priority, item.id))
+    priority_order = {"high": 0, "medium": 1, "low": 2}
+    questions.sort(
+        key=lambda item: (
+            not item.blocking,
+            priority_order[item.priority],
+            item.id
+        )
+    )
     return ClarificationForm(
         project_id=project_id,
         revision=form_revision(analysis, response_state or []),

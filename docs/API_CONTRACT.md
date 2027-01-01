@@ -1143,3 +1143,14 @@ No automatic destructive schema upgrades are performed.
 
 Unsupported complex scripts retain the existing PDF error behavior.
 Copy remains available for complete Unicode text.
+
+## Batch 55 - Requirement intelligence
+
+Explicit client capabilities are distinguished from unresolved
+implementation decisions. Evidence remains subject to exact quotation
+validation. Conservative deduplication preserves canonical requirement
+identities and aliases. Clarification questions are ordered by blocking
+status and importance; grouped questions use the highest member priority.
+
+No API schema changes or additional normal Gemini calls are introduced.
+Semantic accuracy remains probabilistic and requires client review.
