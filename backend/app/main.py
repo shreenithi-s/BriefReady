@@ -6,6 +6,7 @@ from sqlalchemy import text
 
 from app.database import Base, engine
 from app.models import project
+from app.routes.briefs import router as briefs_router
 from app.routes.projects import router as projects_router
 from app.routes.clarifications import router as clarifications_router
 from app.routes.confirmation import router as confirmation_router
@@ -27,12 +28,14 @@ app.add_middleware(
     allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
     allow_credentials=False,
     allow_methods=["*"],
-    allow_headers=["*"]
+    allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
 )
 
 app.include_router(projects_router)
 app.include_router(clarifications_router)
 app.include_router(confirmation_router)
+app.include_router(briefs_router)
 
 @app.get("/")
 def root():

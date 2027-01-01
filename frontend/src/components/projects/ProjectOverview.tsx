@@ -10,6 +10,7 @@ import Button from "@/components/ui/Button";
 import RadarPanel from "@/components/radar/RadarPanel";
 import ClarificationPanel from "@/components/clarifications/ClarificationPanel";
 import ReadinessPanel from "@/components/readiness/ReadinessPanel";
+import BriefPanel from "@/components/briefs/BriefPanel";
 
 export default function ProjectOverview({ id }: { id: string }) {
   const [project, setProject] = useState<Project | null>(null);
@@ -18,6 +19,7 @@ export default function ProjectOverview({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [briefRefresh, setBriefRefresh] = useState(0);
   const lock = useRef(false);
 
   useEffect(() => {
@@ -53,6 +55,11 @@ export default function ProjectOverview({ id }: { id: string }) {
     setLoading(true);
     setRadar(null);
     setAttempt((value) => value + 1);
+    refreshBrief();
+  }
+
+  function refreshBrief() {
+    setBriefRefresh((value) => value + 1);
   }
 
   async function analyze() {
@@ -73,7 +80,7 @@ export default function ProjectOverview({ id }: { id: string }) {
     }
   }
 
-  if (loading) {
+  if (loading && !project) {
     return (
       <p role="status" className="flex items-center gap-3 text-muted">
         <LoaderCircle className="animate-spin" size={18} />
@@ -84,6 +91,7 @@ export default function ProjectOverview({ id }: { id: string }) {
 
   return (
     <div className="space-y-8">
+      {loading && <p role="status" className="text-sm text-muted">Refreshing project...</p>}
       {error && (
         <div role="alert" className="border border-[#e28c85] p-5">
           <p className="text-[#e28c85]">{error}</p>
@@ -105,6 +113,12 @@ export default function ProjectOverview({ id }: { id: string }) {
             <h1 className="mt-4 break-words text-4xl font-medium sm:text-5xl">
               {project.title}
             </h1>
+            <nav aria-label="Project sections" className="mt-4 flex flex-wrap gap-x-5 gap-y-3 text-sm text-accent">
+              {project.analysis && <a href="#analysis" className="underline">Analysis</a>}
+              {radar && <a href="#response-history" className="underline">Response history</a>}
+              {radar && <a href="#readiness" className="underline">Readiness and scope</a>}
+              <a href="#brief" className="underline">Open project brief</a>
+            </nav>
           </header>
 
           <section className="border border-border bg-surface p-6">
@@ -143,8 +157,8 @@ export default function ProjectOverview({ id }: { id: string }) {
           )}
 
           {project.analysis && (
-            <section className="border border-border p-6">
-              <h2 className="eyebrow">Analysis summary</h2>
+            <section id="analysis" className="border border-border p-6">
+              <h2 className="eyebrow">Saved analysis summary</h2>
               <p className="mt-4 break-words leading-7">
                 {project.analysis.summary}
               </p>
@@ -170,8 +184,10 @@ export default function ProjectOverview({ id }: { id: string }) {
           )}
 
           {project.analysis && radar && (
-            <ReadinessPanel projectId={id} />
+            <ReadinessPanel projectId={id} onSourceChanged={refreshBrief} />
           )}
+
+          <BriefPanel projectId={id} projectTitle={project.title} refreshVersion={briefRefresh} />
         </>
       )}
     </div>

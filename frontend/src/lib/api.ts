@@ -9,16 +9,17 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public readonly status: number,
+    public readonly code?: string,
   ) {
     super(message);
     this.name = "ApiError";
   }
 }
 
-export async function apiRequest<T>(
+export async function apiResponse(
   path: string,
   options: RequestInit = {},
-): Promise<T> {
+): Promise<Response> {
   const headers = new Headers(options.headers);
 
   if (options.body && !headers.has("Content-Type")) {
@@ -46,6 +47,7 @@ export async function apiRequest<T>(
 
   if (!response.ok) {
     let message = `Request failed (${response.status}).`;
+    let code: string | undefined;
 
     try {
       const body = await response.json();
@@ -56,14 +58,22 @@ export async function apiRequest<T>(
         message = body.detail
           .map((item: { msg?: string }) => item.msg || "Invalid input")
           .join("; ");
+      } else if (body.detail && typeof body.detail === "object") {
+        if (typeof body.detail.message === "string") message = body.detail.message;
+        if (typeof body.detail.code === "string") code = body.detail.code;
       }
     } catch {
       // Keep the fallback error message.
     }
 
-    throw new ApiError(message, response.status);
+    throw new ApiError(message, response.status, code);
   }
 
+  return response;
+}
+
+export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await apiResponse(path, options);
   return (await response.json()) as T;
 }
 

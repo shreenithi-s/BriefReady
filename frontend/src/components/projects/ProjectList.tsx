@@ -80,8 +80,8 @@ export default function ProjectList() {
           className="border border-border bg-surface p-6 transition-colors hover:border-accent"
         >
           <div className="flex justify-between gap-4">
-            <p className="eyebrow">{project.status}</p>
-            <ArrowUpRight size={18} className="text-accent" />
+            <p className="eyebrow">{project.analysis ? "Analysis saved" : "Awaiting analysis"}</p>
+            <ArrowUpRight size={18} className="shrink-0 text-accent" aria-hidden="true" />
           </div>
 
           <h2 className="mt-5 break-words text-xl font-medium">
@@ -94,12 +94,15 @@ export default function ProjectList() {
 
           <div className="mt-7 border-t border-border pt-4">
             <p className="text-xs text-muted">
-              Last calculated readiness
+              Readiness from saved analysis
             </p>
             <p className="mt-2 text-2xl text-accent">
               {project.readiness_score === null
                 ? "Not scored"
                 : `${project.readiness_score}%`}
+            </p>
+            <p className="mt-4 text-sm font-medium text-accent">
+              {project.analysis ? "Open project" : "Continue project"}
             </p>
           </div>
         </Link>

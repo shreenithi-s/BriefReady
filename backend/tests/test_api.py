@@ -46,6 +46,28 @@ def test_create_project(client):
     assert response.json()["readiness_score"] is None
     assert response.json()["analysis"] is None
 
+def test_create_project_preserves_exact_request_text(client):
+    original = " \tनमस्ते — archive pilot\r\nBudget: ₹50,000\n  "
+    response = client.post("/api/projects", json={
+        "title": "  Archive  ",
+        "original_request": original,
+    })
+    assert response.status_code == 201
+    project = response.json()
+    assert project["title"] == "Archive"
+    assert project["original_request"] == original
+    assert client.get(f"/api/projects/{project['id']}").json()["original_request"] == original
+
+
+@pytest.mark.parametrize("original", ["   \n\t", " \n AB  ", "A" * 20001])
+def test_create_project_rejects_invalid_request_length(client, original):
+    response = client.post("/api/projects", json={
+        "title": "Archive",
+        "original_request": original,
+    })
+    assert response.status_code == 422
+
+
 def test_project_history(client):
     created = client.post("/api/projects", json={
         "title": "Test Project",

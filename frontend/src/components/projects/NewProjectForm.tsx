@@ -34,7 +34,7 @@ export default function NewProjectForm() {
     try {
       const project = await projectsApi.create({
         title: title.trim(),
-        original_request: request.trim(),
+        original_request: request,
       });
 
       router.push(`/projects/${encodeURIComponent(project.id)}`);

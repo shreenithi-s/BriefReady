@@ -20,6 +20,13 @@ POST /api/projects/{project_id}/analyze
   "original_request": "Original client request"
 }
 
+The backend stores `original_request` exactly as received, including line breaks,
+Unicode, and surrounding whitespace. It requires at least three characters after
+trimming for validation and limits the submitted value to 20,000 characters.
+Batch 41 submits the request text directly from the web form and uses trimming
+only to validate the meaningful length. Whitespace removed from historical
+requests cannot be recovered.
+
 ## Project Analysis Structure
 
 - project_type: string
@@ -608,3 +615,223 @@ failed submissions or changed requirements.
 
 Editable project briefs, PDF downloads and public deployment
 are not part of the completed Phase 8 frontend scope.
+
+## Phase 9 Batch 40 – Structured project briefs
+
+All three operations use `/api/projects/{project_id}/brief`. Successful responses
+return HTTP 200 and use `Cache-Control: no-store`. Generation uses validated
+stored data and makes zero Gemini calls.
+
+| Method | Request |
+| --- | --- |
+| GET | Read the current brief state and revisions. An unanalyzed project returns a null current source revision. |
+| POST | Pass `expected_source_revision`, `expected_edit_revision`, and optionally `acknowledge_regeneration`. The edit revision is null on first generation. A JSON boolean `true` is required to regenerate a saved snapshot or convert legacy text. |
+| PATCH | Pass both expected revisions and `narrative` with at least one of `overview_notes` and `objective_notes`. Each is plain text up to 4,000 characters. Omit a field to keep it or send null to clear it. |
+
+`BriefRead` contains `project_id`, `status`, `current_source_revision`,
+`edit_revision`, `brief`, and `legacy_text`. Revisions are 64-character
+lowercase hexadecimal strings. A structured `brief` contains its saved
+`source_revision`, `edit_revision`, `generated_as`, `generated_at`,
+`updated_at`, `snapshot`, and `narrative`. Narrative is labeled
+`user_authored`. Scope confirmation covers the authoritative scope snapshot.
+
+| Response status | Meaning |
+| --- | --- |
+| `not_generated` | No saved brief. `edit_revision` and `brief` are null. |
+| `legacy` | Unversioned text is available in `legacy_text`. Use the returned edit revision to acknowledge conversion of that exact value. |
+| `draft` | The saved snapshot is current and final confirmation is absent or no longer valid. |
+| `finalized` | The saved snapshot matches the current source and the existing readiness and explicit confirmation checks pass. A Blueprint is optional. |
+| `stale` | The saved snapshot is historical. Read the top-level status when presenting it. `generated_as` describes its status at generation. Regeneration is required before editing. |
+
+The snapshot contains the exact stored request, title, project type and domain,
+analysis overview, objectives, four requirement classifications, outstanding
+questions, domain uncertainties, deliverables, constraints, budget, timeline,
+definition of done, acceptance criteria, readiness, confirmation, confirmed scope,
+any validated Blueprint summary, and clarification responses. Tracked requirement
+IDs, classifications, applicability, and evidence come from validated analysis.
+When readiness reports pending responses, `readiness.analysis_current` is false,
+the draft readiness status is `analysis_outdated`, and affected previously
+confirmed entries appear in `requirements.pending_review` with their recorded
+classification. The score describes the last saved analysis. Response history
+retains processing state and correction links and does not include internal
+submission metadata.
+
+Brief entries identify `client_evidence`, `analysis_candidate`, or
+`blueprint_plan` provenance. Blueprint acceptance criteria are planning checks.
+Dedicated budget and timeline entries require explicit evidence with a supported
+unambiguous format. Other relevant terms remain visible in the requirement groups.
+
+### Storage and revisions
+
+The existing `Project.brief` SQLite text column stores the reserved
+`BRIEFREADY_STRUCTURED_BRIEF` marker, a newline, and a JSON envelope with
+`storage_version: 1`, `document`, and `legacy_text`. Explicit conversion
+archives legacy text verbatim. The general project reads still return
+`brief: string | null`. Unconverted legacy text remains a string and structured
+storage returns null. Use the dedicated brief endpoint for structured content
+and freshness.
+
+The source revision uses canonical serialization of the validated snapshot and
+the Phase 7 revision, with current confirmation and Blueprint data. Requirement
+changes, updated clarification state, new confirmation, or a newly available
+valid Blueprint can invalidate the snapshot. The project update timestamp, brief
+edits, and transient Blueprint generation reservations do not change its source
+revision.
+
+Writes check both expected revisions within the same SQLite write transaction.
+Generation carries saved narrative notes forward. Regeneration of an unchanged
+current snapshot and unchanged narrative updates reuse the existing edit
+revision when preconditions pass. After an effective write, retries with the
+previous edit revision receive a conflict. Reload to reconcile the saved state.
+
+### HTTP errors
+
+New brief-specific errors use `detail.code` and `detail.message`.
+
+| HTTP | Code or cause |
+| --- | --- |
+| 404 | Project does not exist. |
+| 409 | `missing_analysis` when analysis is required for a write. |
+| 409 | `source_revision_conflict` when the source changed or an edit targets a stale snapshot. |
+| 409 | `edit_revision_conflict` when the saved brief changed after it was read. |
+| 409 | `acknowledgement_required` for regeneration or legacy conversion. |
+| 409 | `brief_not_generated` when editing legacy text with a current revision. |
+| 422 | Invalid revisions, invalid narrative, or unexpected request fields. |
+| 500 | `invalid_brief_storage` for invalid or unsupported structured storage. Invalid stored project analysis also returns 500. |
+
+Structured storage errors return a generic message and preserve the stored data.
+
+## Phase 9 Batch 41 – Brief workspace
+
+The project workspace reads the dedicated brief endpoint on open, on explicit
+refresh, and after analysis, clarification submission or reanalysis, scope
+confirmation, and Blueprint generation. The editor stays mounted during source
+refreshes. Unsaved notes are scoped to the current browser tab and retained when
+reopening a project through the workspace. Full-page navigation or reload uses
+the browser's unsaved-changes warning.
+
+Generation and note saves carry both expected revisions. Regeneration and legacy
+conversion require user confirmation. After an edit conflict, Refresh brief
+loads the latest saved notes. The editor shows the saved values next to the
+local changes, preserves the user's edited fields during reconciliation, and
+requires a separate Save notes action. Stale snapshots require regeneration
+before saving. A failed connection keeps the local notes and offers a refresh.
+
+Copy rechecks the saved source and edit revisions before writing readable plain
+text to the clipboard. Draft, stale, and legacy copies carry their status.
+Structured copies include analysis freshness, provenance, and separately labeled
+user-authored notes. Unsaved notes must be saved or discarded before copying.
+If browser clipboard access fails, the workspace offers selectable text and a
+separate copy action.
+
+## Phase 9 Batch 42 – Brief PDF download
+
+`GET /api/projects/{project_id}/brief/pdf` accepts two required query parameters.
+
+- `expected_source_revision` identifies the validated project source.
+- `expected_edit_revision` identifies the exact saved brief and narrative.
+
+Use the revisions returned by the brief GET endpoint. Each revision is a
+64-character lowercase hexadecimal string. Current draft and finalized briefs are
+eligible. The route validates both revisions and captures the saved snapshot in one
+SQLite read transaction. ReportLab renders it in memory after the transaction
+ends. The response describes the saved snapshot at validation time. PDF export
+issues no writes and makes zero Gemini calls.
+
+A successful response returns HTTP 200 with `Content-Type: application/pdf`,
+`Content-Disposition: attachment; filename="briefready-<project>.pdf"`,
+`Cache-Control: no-store`, and `X-Content-Type-Options: nosniff`. Filename
+characters are limited to ASCII letters, digits, and hyphens in the project slug.
+The API exposes `Content-Disposition` to allowed browser origins.
+
+| HTTP | Code or cause |
+| --- | --- |
+| 404 | Project does not exist. |
+| 409 | `brief_not_generated` for an absent structured brief or legacy text. |
+| 409 | `source_revision_conflict` for a stale snapshot or mismatched source revision. |
+| 409 | `edit_revision_conflict` for a mismatched saved brief revision. |
+| 422 | Missing or malformed query revisions. |
+| 422 | `pdf_unsupported_text` when available typography cannot render the text faithfully. The message includes a short list of affected code points. |
+| 500 | `invalid_brief_storage` for corrupt or unsupported saved brief storage. |
+| 500 | `pdf_generation_failed` when PDF rendering fails. The response contains a generic message. |
+
+The A4 export uses a light BriefReady layout with repeating headers and page
+numbers. It includes the original request, saved analysis and requirements,
+readiness and confirmation, current Blueprint details where present, clarification
+history, and separately labeled user-authored notes. User input is escaped before
+ReportLab markup processing. Tabs are displayed as spacing and line endings as
+line breaks.
+
+The renderer embeds subsets from an available Arial pair on Windows, a DejaVu
+Sans pair at the standard Linux path, or ReportLab's bundled Bitstream Vera.
+It checks font embedding flags and character coverage. The Windows setup verified
+`₹`, curly quotes, em dashes, and accented Latin text. Vera does not cover the
+rupee sign. Complex-script shaping, bidirectional text, and unsupported glyphs
+return a clear error. Copy remains available for the complete Unicode text.
+
+In the workspace, **Download PDF** uses the saved brief's current revisions.
+Pending narrative edits must be saved or discarded, and stale briefs must be
+regenerated. The button shows download progress, prevents duplicate requests,
+and uses the server's safe filename. Revision errors direct users to refresh
+before retrying.
+
+## Phase 9 Batch 43 – Project history and reopening
+
+`GET /api/projects` remains the single request for the project list. Cards use
+stored analysis availability and the readiness value derived from that analysis.
+Open a project to check current clarification processing, readiness, scope
+confirmation, Blueprint validity, and brief freshness. The workspace continues
+to use the existing project detail, Radar, responses, readiness, confirmation,
+Blueprint, and brief endpoints. Reopening reads these saved records and does
+not start AI work.
+
+The response history displays the stored question snapshots, original answers,
+round numbers, processing states, and correction links. A failed or pending
+correction is labeled as submitted. A successfully analyzed correction marks
+the referenced answer as superseded. The historical entries document what was
+submitted, while the Radar and readiness endpoints report the latest saved
+analysis and its freshness. Older responses without question text display their
+question ID.
+
+Confirmation and Blueprint generation use their revision-validated mutation
+responses to update the workspace. The readiness view retains the confirmation
+revision checks around separately fetched analysis and score. The workspace
+loads a Blueprint only for the current confirmed revision and offers
+regeneration when an older Blueprint is stale and the backend still permits it.
+The dedicated brief endpoint supplies draft, finalized, stale, and legacy status.
+
+Projects, responses, confirmation, Blueprints, and saved briefs and revisions
+persist in SQLite across backend restarts. Unsaved brief narrative is scoped
+to its project in the current browser tab. Workspace navigation and recoverable
+connection failures retain it there. New tabs load the saved narrative.
+
+## Phase 9 Batch 44 – Final verification notes
+
+Project requests retain their stored text independently of the requirement
+analysis. The analysis prompts direct Gemini to consider explicit budgets and
+timelines, preserve supporting quotations, and leave unresolved decisions open.
+The saved analysis determines which requirements appear in the brief. A confirmed
+budget or timeline with supported, unambiguous evidence appears in its dedicated
+section and the PDF. Text omitted by analysis remains in the original request.
+Unclear or missing decisions remain in their requirement groups. Mocked
+verification fixtures exercised all three outcomes.
+
+Normal and fallback Copy were verified in Chromium. The fallback presents
+selectable text and supports the browser copy shortcut when Clipboard API writes
+fail. The copied snapshot carries its draft, finalized, or historical status.
+Confirmed evidence, Blueprint planning entries, and user-authored notes keep
+their labels. Unsaved edits require a save or discard decision before copying.
+
+Phase 9 verification used loopback servers, temporary SQLite databases, and
+mocked AI. The API provides local development access without production
+authentication, ownership checks, or per-project authorization. CORS settings
+control browser origins. Production deployment requires authenticated access,
+authorization, and privacy controls.
+
+The Windows Arial pair was verified with the rupee sign, accented text, and
+Unicode punctuation. The Linux renderer looks for the regular and bold DejaVu
+Sans files under `/usr/share/fonts/truetype/dejavu`. A deployment without the
+selected system pair falls back to bundled Vera, which lacks the rupee glyph.
+Unsupported text returns `pdf_unsupported_text`. Copy provides the complete
+saved text while deployment font licensing, coverage, and shaping are evaluated
+in Phase 10.
