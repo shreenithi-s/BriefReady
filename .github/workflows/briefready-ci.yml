@@ -1,0 +1,129 @@
+name: BriefReady CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend regression
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    defaults:
+      run:
+        working-directory: backend
+
+    env:
+      BRIEFREADY_ENV: development
+      DATABASE_URL: sqlite:///ci-test.db
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Dependency consistency
+        run: python -m pip check
+
+      - name: Compile Python
+        run: python -m compileall -q app
+
+      - name: Backend regression tests
+        run: python -m pytest tests -q --tb=short
+
+  frontend:
+    name: Frontend quality and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript verification
+        run: npx --no-install tsc --noEmit
+
+      - name: ESLint verification
+        run: npx --no-install eslint .
+
+      - name: Production build
+        run: npm run build
+
+  postgresql:
+    name: PostgreSQL migration verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: briefready_ci
+          POSTGRES_PASSWORD: disposable_ci_password
+          POSTGRES_DB: briefready_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U briefready_ci -d briefready_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+
+    defaults:
+      run:
+        working-directory: backend
+
+    env:
+      BRIEFREADY_ENV: development
+      DATABASE_URL: postgresql+psycopg://briefready_ci:disposable_ci_password@127.0.0.1:5432/briefready_ci
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Apply migrations
+        run: python -m alembic upgrade head
+
+      - name: Verify migration consistency
+        run: python -m alembic check
+
+      - name: Verify database startup
+        run: python -c "from app.database import engine; from app.startup import prepare_database; prepare_database(engine); print('PostgreSQL startup passed')"
+
+      - name: Verify migration repeatability
+        run: python -m alembic upgrade head
