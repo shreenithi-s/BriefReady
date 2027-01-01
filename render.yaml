@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: briefready-backend
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeploy: false
+    numInstances: 1
+    envVars:
+      - key: BRIEFREADY_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false
+      - key: BRIEFREADY_CORS_ORIGINS
+        sync: false

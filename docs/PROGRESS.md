@@ -1074,3 +1074,22 @@ Hosted GitHub Actions execution remains pending verification.
 Branch protection configuration remains a repository administrator task.
 No live Gemini or Supabase calls are required by this workflow.
 No deployment or production database changes performed.
+
+## Batch 57 - Production preparation
+
+- Added Docker-based backend deployment configuration.
+- Configured Linux PDF font availability.
+- Preserved single-worker and single-instance constraints.
+- Added Docker exclusions for local secrets and databases.
+- Prepared Render deployment blueprint.
+- Documented Vercel, PostgreSQL and Supabase setup.
+- Generated source-derived environment variable inventory.
+- Added deployment acceptance and rollback guidance.
+
+Production configuration static checks passed.
+
+Docker image execution, hosting configuration, live production
+credentials, managed PostgreSQL provisioning and deployed
+end-to-end verification remain pending Batch 58.
+
+No production deployment or existing database migration performed.
