@@ -107,6 +107,10 @@ class AiProtection:
     @contextmanager
     def admit(self, owner: str, project: str, operation: str):
         cost = AI_CALLS[operation]
+        # Reserve one additional backup attempt per primary call.
+        if os.getenv("GROQ_API_KEY", "").strip() and os.getenv("GROQ_MODEL", "").strip():
+            cost *= 2
+
         with self.lock:
             if project in self.projects:
                 raise HTTPException(

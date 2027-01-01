@@ -87,3 +87,27 @@ hosting accounts, provision databases or migrate existing records.
 
 Actual provider pricing, resource limits and account permissions
 must be reviewed before provisioning.
+
+## AI provider fallback
+
+BriefReady uses Gemini as its primary AI provider and optionally
+Groq as its standby provider.
+
+The backup applies to initial analysis, quality review, clarification
+grouping, iterative analysis and execution blueprint generation.
+
+Fallback is attempted for supported transient provider failures.
+Both providers must pass the application's existing validation rules.
+If neither provider succeeds, existing saved project data is retained.
+
+Backend environment variables:
+- GEMINI_API_KEY
+- GEMINI_MODEL
+- GROQ_API_KEY (optional, secret)
+- GROQ_MODEL (optional)
+
+Never expose provider keys in frontend code or commit them to GitHub.
+Client data may be processed by either configured AI provider.
+Review provider privacy terms and free-tier limits before deployment.
+
+Live provider availability and output quality are not guaranteed.

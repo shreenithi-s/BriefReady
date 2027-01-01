@@ -6,7 +6,33 @@ def normalized(value):
     return re.sub(r"\W+", " ", value.casefold()).strip()
 
 
+
+def _same_domain_decision(first, second):
+    if first.status == "confirmed" or second.status == "confirmed":
+        return False
+    if first.applicability != second.applicability:
+        return False
+    first_question = normalized(first.clarification_question or "")
+    second_question = normalized(second.clarification_question or "")
+    if not first_question or first_question != second_question:
+        return False
+
+    def generated_placeholder(item):
+        return (
+            item.id.startswith("DOMAIN-")
+            and item.source == "ai_discovery"
+            and normalized(item.name)
+                == normalized(item.clarification_question or "")
+            and normalized(item.description)
+                == normalized("A domain-specific decision requiring client clarification.")
+        )
+
+    return generated_placeholder(first) or generated_placeholder(second)
+
+
 def same_decision(first, second):
+    if _same_domain_decision(first, second):
+        return True
     # Never merge confirmed goals with unresolved feasibility.
     if first.status == "confirmed" or second.status == "confirmed":
         return False

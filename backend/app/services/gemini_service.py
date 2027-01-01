@@ -1,3 +1,4 @@
+from app.services.provider_fallback import generate_with_fallback
 import json
 import logging
 import time
@@ -74,7 +75,7 @@ def analyze_request(original_request: str) -> ProjectAnalysis:
         )
 
         stage = "initial_generation"
-        response = client.models.generate_content(
+        response = generate_with_fallback(client,
             model=GEMINI_MODEL,
             contents=json.dumps(payload, ensure_ascii=False),
             config=types.GenerateContentConfig(
@@ -145,7 +146,7 @@ def consolidate_questions(client, analysis):
     candidate = None
     for attempt in range(2):
         try:
-            response = client.models.generate_content(
+            response = generate_with_fallback(client,
                 model=GEMINI_MODEL,
                 contents=json.dumps(payload, ensure_ascii=False),
                 config=types.GenerateContentConfig(

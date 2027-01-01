@@ -1,3 +1,4 @@
+from app.services.provider_fallback import generate_with_fallback
 import json
 import hashlib
 import re
@@ -26,7 +27,7 @@ def _transient(exc):
 def _generate(client, payload, prompt, attempts=2):
     for index in range(attempts):
         try:
-            response = client.models.generate_content(
+            response = generate_with_fallback(client,
                 model=GEMINI_MODEL,
                 contents=json.dumps(payload, ensure_ascii=False),
                 config=types.GenerateContentConfig(
@@ -177,11 +178,104 @@ def reanalyze(original_request: str, previous: ProjectAnalysis, response_history
         and item.applicability != "undetermined"
         and any(quote in answer for quote in item.evidence for answer in response_texts)
     }
-    domain_uncertainties = list(candidate.domain_uncertainties)
-    for uncertainty in previous.domain_uncertainties:
-        identity = "DOMAIN-" + hashlib.sha256(uncertainty.strip().encode("utf-8")).hexdigest()[:12]
-        if identity not in resolved_domain_ids and uncertainty not in domain_uncertainties:
-            domain_uncertainties.append(uncertainty)
+    # Resolve domain uncertainties through their original requirement
+    # identities, not only through generated DOMAIN placeholder IDs.
+    def question_key(value):
+        return " ".join(re.findall(r"\w+", (value or "").casefold()))
+
+    confirmed_with_answers = {
+        item.id for item in output
+        if item.status == "confirmed"
+        and item.applicability != "undetermined"
+        and any(
+            quote and quote in answer
+            for quote in item.evidence
+            for answer in response_texts
+        )
+    }
+
+    resolved_questions = {
+        question_key(item.clarification_question)
+        for item in previous.requirements
+        if item.id in confirmed_with_answers
+        and item.clarification_question
+    }
+
+    # Recover question identity from saved clarification snapshots.
+    for record in response_history:
+        for answer in record.get("answers", []):
+            if answer.get("skipped"):
+                continue
+
+            value = answer.get("value")
+            if not isinstance(value, str) or not value.strip():
+                continue
+
+            snapshot = answer.get("question_snapshot") or {}
+            identities = set(
+                answer.get("requirement_ids")
+                or snapshot.get("requirement_ids")
+                or []
+            )
+
+            if not identities or not identities.issubset(confirmed_with_answers):
+                continue
+
+            matched = [
+                item for item in output
+                if item.id in identities
+            ]
+
+            if not all(
+                any(quote and quote in value for quote in item.evidence)
+                for item in matched
+            ):
+                continue
+
+            if snapshot.get("text"):
+                resolved_questions.add(question_key(snapshot["text"]))
+
+    unresolved_questions = {
+        question_key(item.clarification_question)
+        for item in output
+        if item.status != "confirmed"
+        and item.clarification_question
+        and not item.id.startswith("DOMAIN-")
+    }
+
+    resolved_questions -= unresolved_questions
+
+    domain_uncertainties = []
+
+    for uncertainty in dict.fromkeys(
+        list(candidate.domain_uncertainties)
+        + list(previous.domain_uncertainties)
+    ):
+        identity = "DOMAIN-" + hashlib.sha256(
+            uncertainty.strip().encode("utf-8")
+        ).hexdigest()[:12]
+
+        if identity in resolved_domain_ids:
+            continue
+
+        if question_key(uncertainty) in resolved_questions:
+            continue
+
+        domain_uncertainties.append(uncertainty)
+
+    # Remove only redundant generated placeholders for resolved decisions.
+    output = [
+        item for item in output
+        if not (
+            item.id.startswith("DOMAIN-")
+            and item.source == "ai_discovery"
+            and item.status != "confirmed"
+            and item.description == "A domain-specific decision requiring client clarification."
+            and question_key(item.clarification_question) in resolved_questions
+        )
+    ]
+
+    output_ids = {item.id for item in output}
     aliases = {alias: canonical for alias, canonical in previous.requirement_aliases.items()
                if canonical in output_ids}
     groups = [group for group in previous.clarification_groups

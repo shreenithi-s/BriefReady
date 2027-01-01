@@ -1,3 +1,4 @@
+from app.services.provider_fallback import generate_with_fallback
 import json
 import logging
 from pathlib import Path
@@ -255,7 +256,7 @@ def generate_blueprint(project_type, domain, scope):
             http_options=types.HttpOptions(timeout=limits().gemini_timeout_ms),
         )
 
-        response = client.models.generate_content(
+        response = generate_with_fallback(client,
             model=GEMINI_MODEL,
             contents=json.dumps(
                 payload,

@@ -1,4 +1,5 @@
-﻿import json
+from app.services.provider_fallback import generate_with_fallback
+import json
 from pathlib import Path
 
 from google.genai import types
@@ -32,7 +33,7 @@ def review_analysis(
         ).model_dump(mode="json")
     }
 
-    response = client.models.generate_content(
+    response = generate_with_fallback(client,
         model=model,
         contents=json.dumps(
             payload,
