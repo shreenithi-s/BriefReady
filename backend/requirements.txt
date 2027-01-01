@@ -7,3 +7,6 @@ pydantic
 reportlab
 pytest
 httpx
+PyJWT[crypto]==2.15.1
+psycopg[binary]>=3.2,<4
+alembic>=1.14,<2

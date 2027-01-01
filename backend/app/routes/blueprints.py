@@ -1,12 +1,15 @@
-﻿from datetime import datetime, timedelta, timezone
+from app.transactions import begin_read_snapshot, begin_write_transaction
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
+from app.auth import require_owner
 from app.database import get_db
-from app.models.project import Project
+from app.project_access import find_owned_project
+from app.protection import ai_admission
 from app.blueprint_schemas import (
     BlueprintRequest,
     BlueprintRecord,
@@ -128,16 +131,12 @@ def build_blueprint_status(project, analysis, confirmation):
     )
 
 
-def release_generation(db, project_id, token):
+def release_generation(db, project_id, owner_id, token):
     db.rollback()
 
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    begin_write_transaction(db)
 
-    project = db.get(
-        Project,
-        project_id,
-        populate_existing=True,
-    )
+    project = find_owned_project(db, project_id, owner_id)
 
     if project is not None:
         storage = storage_dict(project)
@@ -148,6 +147,7 @@ def release_generation(db, project_id, token):
             project.blueprint = storage
 
     db.commit()
+    return project is not None
 
 
 @router.get(
@@ -156,12 +156,13 @@ def release_generation(db, project_id, token):
 )
 def get_blueprint(
     project_id: str,
+    owner_id: str = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
-    db.connection().exec_driver_sql("BEGIN")
+    begin_read_snapshot(db)
 
     project, analysis, records, confirmation = (
-        load_confirmation_context(db, project_id)
+        load_confirmation_context(db, project_id, owner_id)
     )
 
     return build_blueprint_status(
@@ -178,12 +179,14 @@ def get_blueprint(
 def create_blueprint(
     project_id: str,
     payload: BlueprintRequest,
+    owner_id: str = Depends(require_owner),
     db: Session = Depends(get_db),
+    admit=Depends(ai_admission),
 ):
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    begin_write_transaction(db)
 
     project, analysis, records, confirmation = (
-        load_confirmation_context(db, project_id)
+        load_confirmation_context(db, project_id, owner_id)
     )
 
     if payload.revision != confirmation.revision:
@@ -231,6 +234,7 @@ def create_blueprint(
     domain = analysis.domain
     token = str(uuid4())
 
+    admit(owner_id, project_id, "blueprint")
     storage["generation"] = {
         "token": token,
         "revision": payload.revision,
@@ -254,21 +258,22 @@ def create_blueprint(
         validate_blueprint(plan, scope)
 
     except Exception as exc:
-        release_generation(db, project_id, token)
+        if not release_generation(db, project_id, owner_id, token):
+            raise HTTPException(status_code=404, detail="Project not found") from None
 
         raise HTTPException(
             status_code=503,
             detail="Blueprint generation unavailable",
         ) from exc
 
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    begin_write_transaction(db)
 
     try:
         project, analysis, records, confirmation = (
-            load_confirmation_context(db, project_id)
+            load_confirmation_context(db, project_id, owner_id)
         )
     except HTTPException:
-        release_generation(db, project_id, token)
+        release_generation(db, project_id, owner_id, token)
         raise
 
     storage = storage_dict(project)
@@ -279,7 +284,7 @@ def create_blueprint(
         or not confirmation.blueprint_unlocked
         or generation.get("token") != token
     ):
-        release_generation(db, project_id, token)
+        release_generation(db, project_id, owner_id, token)
 
         raise HTTPException(
             status_code=409,

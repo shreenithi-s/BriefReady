@@ -8,7 +8,7 @@ from app.main import app
 from app.database import Base, get_db
 
 @pytest.fixture
-def client():
+def client(test_identity):
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},

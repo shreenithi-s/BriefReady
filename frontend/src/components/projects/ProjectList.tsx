@@ -64,7 +64,7 @@ export default function ProjectList() {
         <p className="mt-3 text-muted">
           Create your first project to get started.
         </p>
-        <Link href="/projects/new" className="mt-6 inline-block text-accent">
+        <Link href="/projects/new" prefetch={false} className="mt-6 inline-block text-accent">
           Create a project
         </Link>
       </div>
@@ -77,6 +77,7 @@ export default function ProjectList() {
         <Link
           key={project.id}
           href={`/projects/${encodeURIComponent(project.id)}`}
+          prefetch={false}
           className="border border-border bg-surface p-6 transition-colors hover:border-accent"
         >
           <div className="flex justify-between gap-4">

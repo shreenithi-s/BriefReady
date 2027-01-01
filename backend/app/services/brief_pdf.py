@@ -60,6 +60,14 @@ def _pdf_fonts() -> frozenset[int]:
     bundled = Path(reportlab.__file__).resolve().parent / "fonts"
     windows = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
     windows_candidates = ((windows / "arial.ttf", windows / "arialbd.ttf"),) if os.name == "nt" else ()
+    regular = os.getenv("BRIEFREADY_PDF_FONT_REGULAR", "").strip()
+    bold = os.getenv("BRIEFREADY_PDF_FONT_BOLD", "").strip()
+
+    if bool(regular) != bool(bold):
+        raise RuntimeError("Configure both PDF font paths.")
+
+    configured = ((Path(regular), Path(bold)),) if regular else ()
+
     candidates = (
         *windows_candidates,
         (
@@ -68,6 +76,9 @@ def _pdf_fonts() -> frozenset[int]:
         ),
         (bundled / "Vera.ttf", bundled / "VeraBd.ttf"),
     )
+    if configured:
+        candidates = configured
+
     for regular_path, bold_path in candidates:
         if not regular_path.is_file() or not bold_path.is_file():
             continue

@@ -1,9 +1,5 @@
 import type { Project, ProjectCreate } from "@/types/project";
-
-const API_BASE = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ||
-  "http://127.0.0.1:8000"
-).replace(/\/+$/, "");
+import { accountHeaders, notifyInvalidSession } from "./auth/browser";
 
 export class ApiError extends Error {
   constructor(
@@ -20,7 +16,11 @@ export async function apiResponse(
   path: string,
   options: RequestInit = {},
 ): Promise<Response> {
-  const headers = new Headers(options.headers);
+  if (path !== "/api/projects" && !path.startsWith("/api/projects/")) {
+    throw new ApiError("Unknown project API path.", 404);
+  }
+  const headers = accountHeaders(options.headers);
+  headers.delete("Authorization");
 
   if (options.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
@@ -29,10 +29,12 @@ export async function apiResponse(
   let response: Response;
 
   try {
-    response = await fetch(`${API_BASE}${path}`, {
+    response = await fetch(path, {
       ...options,
       headers,
       cache: "no-store",
+      credentials: "same-origin",
+      redirect: "error",
     });
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {
@@ -46,6 +48,19 @@ export async function apiResponse(
   }
 
   if (!response.ok) {
+    if (response.status === 429) {
+      const seconds = Number(response.headers.get("Retry-After"));
+      const unit = seconds >= 3600 ? "hour" : seconds >= 60 ? "minute" : "second";
+      const duration = Math.ceil(seconds / (unit === "hour" ? 3600 : unit === "minute" ? 60 : 1));
+      const wait = new Intl.NumberFormat("en", { style: "unit", unit, unitDisplay: "long" }).format(duration);
+      throw new ApiError(
+        Number.isSafeInteger(seconds) && seconds > 0
+          ? `AI usage is temporarily limited. Try again in ${wait}.`
+          : "AI usage is temporarily limited. Try again shortly.",
+        429,
+        "rate_limited",
+      );
+    }
     let message = `Request failed (${response.status}).`;
     let code: string | undefined;
 
@@ -66,6 +81,8 @@ export async function apiResponse(
       // Keep the fallback error message.
     }
 
+    if (response.status === 401) notifyInvalidSession("expired");
+    if (code === "account_changed") notifyInvalidSession("changed");
     throw new ApiError(message, response.status, code);
   }
 

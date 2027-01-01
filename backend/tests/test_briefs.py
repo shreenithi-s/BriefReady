@@ -7,6 +7,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from fixture_identity import TEST_OWNER
+
 from app import main
 from app.analysis_schemas import ProjectAnalysis
 from app.blueprint_schemas import BlueprintPlan
@@ -21,7 +23,7 @@ INVALID_REVISION = "0" * 64
 
 
 @pytest.fixture
-def harness(tmp_path, monkeypatch):
+def harness(tmp_path, monkeypatch, test_identity):
     engine = create_engine(f"sqlite:///{(tmp_path / 'briefs.sqlite').as_posix()}")
     factory = sessionmaker(bind=engine, expire_on_commit=False)
     monkeypatch.setattr(main, "engine", engine)
@@ -71,6 +73,7 @@ def seed(factory, *, stored_analysis=True, original=ORIGINAL, legacy=None):
     data = analysis() if stored_analysis is True else stored_analysis
     with factory() as db:
         project = Project(
+            owner_id=TEST_OWNER,
             title="Archive pilot", original_request=original,
             analysis=data.model_dump(mode="json") if data else None, brief=legacy,
         )

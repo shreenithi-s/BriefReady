@@ -1,3 +1,4 @@
+from app.transactions import begin_read_snapshot, begin_write_transaction
 from datetime import datetime, timezone
 from secrets import token_hex
 from typing import Annotated
@@ -14,7 +15,9 @@ from app.brief_schemas import (
     BriefUpdateRequest,
     Revision,
 )
+from app.auth import require_owner
 from app.database import get_db
+from app.project_access import require_owned_project
 from app.models.project import Project
 from app.routes.blueprints import current_blueprint
 from app.routes.confirmation import load_confirmation_context
@@ -38,14 +41,14 @@ def _error(status: int, code: str, message: str) -> HTTPException:
     )
 
 
-def _load(db: Session, project_id: str) -> tuple[Project, BriefSource | None, BriefRead]:
+def _load(db: Session, project_id: str, owner_id: str) -> tuple[Project, BriefSource | None, BriefRead]:
     try:
-        project, analysis, records, confirmation = load_confirmation_context(db, project_id)
+        project, analysis, records, confirmation = load_confirmation_context(db, project_id, owner_id)
     except HTTPException as exc:
         if exc.status_code != 409:
             raise
         # The confirmation loader rejects projects without analysis.
-        project = db.get(Project, project_id)
+        project = require_owned_project(db, project_id, owner_id)
         source = None
     else:
         blueprint = current_blueprint(project, analysis, confirmation)
@@ -80,11 +83,15 @@ def _save(
 
 
 @router.get("/{project_id}/brief", response_model=BriefRead)
-def get_brief(project_id: str, response: Response, db: Session = Depends(get_db)):
+def get_brief(
+    project_id: str, response: Response,
+    owner_id: str = Depends(require_owner),
+    db: Session = Depends(get_db),
+):
     response.headers["Cache-Control"] = "no-store"
     with db.begin():
-        db.connection().exec_driver_sql("BEGIN")
-        _, _, current = _load(db, project_id)
+        begin_read_snapshot(db)
+        _, _, current = _load(db, project_id, owner_id)
         return current
 
 
@@ -97,14 +104,15 @@ def download_brief_pdf(
     project_id: str,
     expected_source_revision: Annotated[Revision, Query()],
     expected_edit_revision: Annotated[Revision, Query()],
+    owner_id: str = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
     # Capture the validated document while the project and its source agree.
     # Release the SQLite snapshot before starting any rendering.
     try:
         with db.begin():
-            db.connection().exec_driver_sql("BEGIN")
-            _, source, current = _load(db, project_id)
+            begin_read_snapshot(db)
+            _, source, current = _load(db, project_id, owner_id)
             document = current.brief
             if document is None:
                 raise _error(409, "brief_not_generated", "Generate a structured brief before downloading a PDF.")
@@ -137,12 +145,13 @@ def download_brief_pdf(
 @router.post("/{project_id}/brief", response_model=BriefRead)
 def generate_brief(
     project_id: str, payload: BriefGenerateRequest, response: Response,
+    owner_id: str = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
     response.headers["Cache-Control"] = "no-store"
     with db.begin():
-        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
-        project, source, current = _load(db, project_id)
+        begin_write_transaction(db)
+        project, source, current = _load(db, project_id, owner_id)
         source = _check_revisions(source, current, payload.expected_source_revision, payload.expected_edit_revision)
 
         if current.status != "not_generated" and not payload.acknowledge_regeneration:
@@ -166,12 +175,13 @@ def generate_brief(
 @router.patch("/{project_id}/brief", response_model=BriefRead)
 def update_brief(
     project_id: str, payload: BriefUpdateRequest, response: Response,
+    owner_id: str = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
     response.headers["Cache-Control"] = "no-store"
     with db.begin():
-        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
-        project, source, current = _load(db, project_id)
+        begin_write_transaction(db)
+        project, source, current = _load(db, project_id, owner_id)
         source = _check_revisions(source, current, payload.expected_source_revision, payload.expected_edit_revision)
 
         if current.brief is None:

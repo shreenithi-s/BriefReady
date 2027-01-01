@@ -1,4 +1,5 @@
-﻿from fastapi import APIRouter, Depends, HTTPException
+from app.transactions import begin_read_snapshot, begin_write_transaction
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -8,8 +9,10 @@ from app.confirmation_schemas import (
     ConfirmationRequest,
     ConfirmationStatus,
 )
+from app.auth import require_owner
 from app.database import get_db
-from app.models.project import Project, ClientResponse
+from app.project_access import require_owned_project
+from app.models.project import ClientResponse
 from app.services.confirmation_service import (
     build_confirmation_status,
     create_confirmation_storage,
@@ -25,18 +28,9 @@ router = APIRouter(
 def load_confirmation_context(
     db: Session,
     project_id: str,
+    owner_id: str,
 ):
-    project = db.get(
-        Project,
-        project_id,
-        populate_existing=True,
-    )
-
-    if project is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Project not found",
-        )
+    project = require_owned_project(db, project_id, owner_id)
 
     if project.analysis is None:
         raise HTTPException(
@@ -90,13 +84,15 @@ def load_confirmation_context(
 )
 def get_confirmation(
     project_id: str,
+    owner_id: str = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
-    db.connection().exec_driver_sql("BEGIN")
+    begin_read_snapshot(db)
 
     _, _, _, status = load_confirmation_context(
         db,
         project_id,
+        owner_id,
     )
 
     return status
@@ -109,12 +105,13 @@ def get_confirmation(
 def confirm_project(
     project_id: str,
     payload: ConfirmationRequest,
+    owner_id: str = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    begin_write_transaction(db)
 
     project, analysis, records, status = (
-        load_confirmation_context(db, project_id)
+        load_confirmation_context(db, project_id, owner_id)
     )
 
     if payload.revision != status.revision:

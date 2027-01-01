@@ -131,11 +131,13 @@ export default function ClarificationPanel({
       setStale(true);
       onUpdated();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
+      if (err instanceof ApiError && (err.status === 429 || err.code === "ai_in_progress")) {
+        setError(err.message);
+      } else if (err instanceof ApiError && err.status === 409) {
         pending.current = null; setHasPending(false);
         setStale(true);
         setError("The project changed. Reload the form before submitting again.");
-      } else if (err instanceof ApiError && err.status === 422) {
+      } else if (err instanceof ApiError && (err.status === 422 || err.status === 413)) {
         pending.current = null; setHasPending(false);
         setError(err.message);
       } else {

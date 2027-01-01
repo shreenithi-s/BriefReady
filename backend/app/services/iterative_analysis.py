@@ -1,3 +1,4 @@
+from app.services.provider_fallback import generate_with_fallback
 import json
 import hashlib
 import re
@@ -8,7 +9,9 @@ from google.genai import types
 
 from app.analysis_schemas import GeminiProjectAnalysis, ProjectAnalysis
 from app.config import GEMINI_API_KEY, GEMINI_MODEL
+from app.protection import limits
 from app.services.knowledge_base import load_knowledge_base
+from app.services.decision_deduplication import canonicalize_decisions
 
 
 class IterativeAnalysisError(Exception):
@@ -24,7 +27,7 @@ def _transient(exc):
 def _generate(client, payload, prompt, attempts=2):
     for index in range(attempts):
         try:
-            response = client.models.generate_content(
+            response = generate_with_fallback(client,
                 model=GEMINI_MODEL,
                 contents=json.dumps(payload, ensure_ascii=False),
                 config=types.GenerateContentConfig(
@@ -65,13 +68,18 @@ def reanalyze(original_request: str, previous: ProjectAnalysis, response_history
         "treated as confirmation. Do not author clarification grouping or alias metadata; "
         "those fields are validated and maintained by the application."
     )
+    prompt += '\n\nBATCH 55: REQUIREMENT ACCURACY AND DECISION COVERAGE\n\n1. CLIENT INTENT VERSUS FEASIBILITY\nSeparate what the client explicitly wants from whether those requirements\ncan operate together. Preserve confirmed client goals. Create a separate\nunresolved decision when implementation feasibility requires clarification.\nDo not treat a desired capability as proof that it is technically feasible.\n\n2. SEMANTIC UNIQUENESS\nRepresent each underlying client decision once, regardless of category\nor wording. Do not repeat the same deadline, constraint, deliverable or\ndecision under multiple uncertainty statuses. Combine equivalent evidence\nwithout losing meaning. Keep genuinely distinct decisions separate.\n\n3. DYNAMIC DOMAIN DISCOVERY\nInfer the relevant project domains from the original request, including\nunfamiliar, specialised and hybrid domains. Knowledge base templates are\nreference material, not exhaustive lists or mandatory requirements.\nExplore relevant workflows, data sources, operational constraints,\nintegrations, acceptance criteria, failure scenarios, privacy,\naccessibility and domain-specific dependencies.\n\n4. NO INVENTED REQUIREMENTS\nDistinguish explicitly requested features from discovered possibilities.\nMark unsupported applicability as undetermined. Ask whether a discovered\ncapability is needed rather than assuming it is mandatory.\n\n5. CLIENT-FRIENDLY QUESTIONS\nAsk about observable business outcomes, permitted data usage, operational\nexpectations and measurable acceptance criteria. Avoid unnecessary\ntechnical jargon. Ask one independently answerable decision per question.\nUse specific context from the request rather than generic questions.\n\n6. QUESTION COVERAGE\nDo not arbitrarily limit discovery to five questions. Identify every\nmaterial unresolved decision within the application schema limits.\nPrioritise blockers and high-impact decisions. Consolidate questions only\nwhen they genuinely ask for the same client decision.\n\n7. READINESS INTEGRITY\nDo not inflate or reduce readiness by duplicating requirements.\nDo not mark a requirement confirmed merely because a plausible solution\nexists. Preserve exact client evidence and distinguish client answers\nfrom AI suggestions.\n\n8. ITERATIVE CONSISTENCY\nRetain previously established requirement identities and evidence.\nDo not discard unanswered decisions. Explicit client corrections may\nsupersede earlier answers. Partial or uncertain answers remain unresolved.\n'
+
     payload = {
         "original_client_request": original_request,
         "previous_analysis": previous.model_dump(mode="json"),
         "complete_client_response_history": response_history,
         "reference_knowledge_base": load_knowledge_base(),
     }
-    client = genai.Client(api_key=GEMINI_API_KEY)
+    client = genai.Client(
+        api_key=GEMINI_API_KEY,
+        http_options=types.HttpOptions(timeout=limits().gemini_timeout_ms),
+    )
     try:
         candidate = _generate(client, payload, prompt)
     finally:
@@ -170,11 +178,104 @@ def reanalyze(original_request: str, previous: ProjectAnalysis, response_history
         and item.applicability != "undetermined"
         and any(quote in answer for quote in item.evidence for answer in response_texts)
     }
-    domain_uncertainties = list(candidate.domain_uncertainties)
-    for uncertainty in previous.domain_uncertainties:
-        identity = "DOMAIN-" + hashlib.sha256(uncertainty.strip().encode("utf-8")).hexdigest()[:12]
-        if identity not in resolved_domain_ids and uncertainty not in domain_uncertainties:
-            domain_uncertainties.append(uncertainty)
+    # Resolve domain uncertainties through their original requirement
+    # identities, not only through generated DOMAIN placeholder IDs.
+    def question_key(value):
+        return " ".join(re.findall(r"\w+", (value or "").casefold()))
+
+    confirmed_with_answers = {
+        item.id for item in output
+        if item.status == "confirmed"
+        and item.applicability != "undetermined"
+        and any(
+            quote and quote in answer
+            for quote in item.evidence
+            for answer in response_texts
+        )
+    }
+
+    resolved_questions = {
+        question_key(item.clarification_question)
+        for item in previous.requirements
+        if item.id in confirmed_with_answers
+        and item.clarification_question
+    }
+
+    # Recover question identity from saved clarification snapshots.
+    for record in response_history:
+        for answer in record.get("answers", []):
+            if answer.get("skipped"):
+                continue
+
+            value = answer.get("value")
+            if not isinstance(value, str) or not value.strip():
+                continue
+
+            snapshot = answer.get("question_snapshot") or {}
+            identities = set(
+                answer.get("requirement_ids")
+                or snapshot.get("requirement_ids")
+                or []
+            )
+
+            if not identities or not identities.issubset(confirmed_with_answers):
+                continue
+
+            matched = [
+                item for item in output
+                if item.id in identities
+            ]
+
+            if not all(
+                any(quote and quote in value for quote in item.evidence)
+                for item in matched
+            ):
+                continue
+
+            if snapshot.get("text"):
+                resolved_questions.add(question_key(snapshot["text"]))
+
+    unresolved_questions = {
+        question_key(item.clarification_question)
+        for item in output
+        if item.status != "confirmed"
+        and item.clarification_question
+        and not item.id.startswith("DOMAIN-")
+    }
+
+    resolved_questions -= unresolved_questions
+
+    domain_uncertainties = []
+
+    for uncertainty in dict.fromkeys(
+        list(candidate.domain_uncertainties)
+        + list(previous.domain_uncertainties)
+    ):
+        identity = "DOMAIN-" + hashlib.sha256(
+            uncertainty.strip().encode("utf-8")
+        ).hexdigest()[:12]
+
+        if identity in resolved_domain_ids:
+            continue
+
+        if question_key(uncertainty) in resolved_questions:
+            continue
+
+        domain_uncertainties.append(uncertainty)
+
+    # Remove only redundant generated placeholders for resolved decisions.
+    output = [
+        item for item in output
+        if not (
+            item.id.startswith("DOMAIN-")
+            and item.source == "ai_discovery"
+            and item.status != "confirmed"
+            and item.description == "A domain-specific decision requiring client clarification."
+            and question_key(item.clarification_question) in resolved_questions
+        )
+    ]
+
+    output_ids = {item.id for item in output}
     aliases = {alias: canonical for alias, canonical in previous.requirement_aliases.items()
                if canonical in output_ids}
     groups = [group for group in previous.clarification_groups
@@ -208,4 +309,12 @@ def reanalyze(original_request: str, previous: ProjectAnalysis, response_history
         }))
     if len(extra) != len(result.requirements):
         result = result.model_copy(update={"requirements": extra})
-    return ProjectAnalysis.model_validate(result.model_dump())
+    previous_order = {
+        item.id: index for index, item in enumerate(previous.requirements)
+    }
+    ordered = sorted(
+        result.requirements,
+        key=lambda item: previous_order.get(item.id, len(previous_order))
+    )
+    result = result.model_copy(update={"requirements": ordered})
+    return canonicalize_decisions(ProjectAnalysis.model_validate(result.model_dump()))

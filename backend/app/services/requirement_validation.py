@@ -2,6 +2,7 @@ import hashlib
 import re
 
 from app.analysis_schemas import ProjectAnalysis
+from app.services.decision_deduplication import canonicalize_decisions
 
 
 def normalize_text(value):
@@ -104,4 +105,4 @@ def refine_analysis(draft, reviewed, original_request):
     result["domain_uncertainties"] = uncertainties
     result["clarification_groups"] = []
     result["requirement_aliases"] = aliases
-    return ProjectAnalysis.model_validate(result)
+    return canonicalize_decisions(ProjectAnalysis.model_validate(result))

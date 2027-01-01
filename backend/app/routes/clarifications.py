@@ -1,3 +1,4 @@
+from app.transactions import begin_read_snapshot, begin_write_transaction
 import hashlib
 import json
 from uuid import uuid4
@@ -12,8 +13,11 @@ from app.clarification_schemas import (
     AnalysisResult, ClarificationForm, ResponseHistory, ResponseRecord,
     ResponseSubmission, ResponseSubmissionResult,
 )
+from app.auth import require_owner
 from app.database import get_db
-from app.models.project import ClientResponse, Project
+from app.project_access import require_owned_project
+from app.protection import ai_admission
+from app.models.project import ClientResponse
 from app.services.clarification_service import build_clarification_form, validate_answer
 from app.services.iterative_analysis import reanalyze
 
@@ -143,10 +147,13 @@ def _preserve_history_conflicts(updated, history):
 
 
 @router.get("/{project_id}/clarifications", response_model=ClarificationForm)
-def get_clarifications(project_id: str, db: Session = Depends(get_db)):
-    project = db.get(Project, project_id)
-    if project is None:
-        raise HTTPException(status_code=404, detail="Project not found")
+def get_clarifications(
+    project_id: str,
+    owner_id: str = Depends(require_owner),
+    db: Session = Depends(get_db),
+):
+    begin_read_snapshot(db)
+    project = require_owned_project(db, project_id, owner_id)
     analysis = _analysis(project)
     state = [{"id": row.id, "round": row.round_number, "answers": row.answers}
              for row in _records(db, project_id)]
@@ -154,9 +161,13 @@ def get_clarifications(project_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/{project_id}/responses", response_model=ResponseHistory)
-def get_response_history(project_id: str, db: Session = Depends(get_db)):
-    if db.get(Project, project_id) is None:
-        raise HTTPException(status_code=404, detail="Project not found")
+def get_response_history(
+    project_id: str,
+    owner_id: str = Depends(require_owner),
+    db: Session = Depends(get_db),
+):
+    begin_read_snapshot(db)
+    require_owned_project(db, project_id, owner_id)
     return ResponseHistory(project_id=project_id, responses=[
         ResponseRecord(id=row.id, project_id=row.project_id, round_number=row.round_number,
                        answers=row.answers, created_at=row.created_at)
@@ -164,13 +175,15 @@ def get_response_history(project_id: str, db: Session = Depends(get_db)):
 
 
 @router.post("/{project_id}/responses", response_model=ResponseSubmissionResult, status_code=202)
-def submit_responses(project_id: str, payload: ResponseSubmission, db: Session = Depends(get_db)):
+def submit_responses(
+    project_id: str, payload: ResponseSubmission,
+    owner_id: str = Depends(require_owner),
+    db: Session = Depends(get_db),
+    admit=Depends(ai_admission),
+):
     # SQLite write lock serializes idempotency check + insert across workers.
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
-    project = db.get(Project, project_id)
-    if project is None:
-        db.rollback()
-        raise HTTPException(status_code=404, detail="Project not found")
+    begin_write_transaction(db)
+    project = require_owned_project(db, project_id, owner_id)
     analysis = _analysis(project)
     records = _records(db, project_id)
     duplicate = next((row for row in records if row.answers.get("idempotency_key") == payload.idempotency_key), None)
@@ -224,8 +237,11 @@ def submit_responses(project_id: str, payload: ResponseSubmission, db: Session =
             "correction_of": answer.correction_of,
         })
     analyze = not all(item["skipped"] for item in saved_answers)
+    if analyze:
+        admit(owner_id, project_id, "reanalysis")
     round_number = max((row.round_number for row in records), default=0) + 1
-    row = ClientResponse(id=str(uuid4()), project_id=project_id, round_number=round_number,
+    row = ClientResponse(id=str(uuid4()), project_id=project_id,
+        idempotency_key=payload.idempotency_key, round_number=round_number,
         answers={"idempotency_key": payload.idempotency_key, "form_revision": payload.form_revision,
                  "request_hash": _hash(payload.model_dump(mode="json")),
                  "processing_state": "processing" if analyze else "saved", "answers": saved_answers})
@@ -239,12 +255,17 @@ def submit_responses(project_id: str, payload: ResponseSubmission, db: Session =
 
     analysis_snapshot = analysis.model_dump(mode="json")
     analysis_hash = _hash(analysis_snapshot)
+    begin_read_snapshot(db)
+    project = require_owned_project(db, project_id, owner_id)
     history_snapshot = _history(_records(db, project_id))
     original_request = project.original_request
+    db.rollback()
     try:
         updated = reanalyze(original_request, analysis, history_snapshot)
         updated = _preserve_history_conflicts(updated, history_snapshot)
     except Exception:
+        begin_write_transaction(db)
+        require_owned_project(db, project_id, owner_id)
         row = db.get(ClientResponse, response_id)
         row.answers = {**row.answers, "processing_state": "failed"}
         db.commit()
@@ -252,10 +273,9 @@ def submit_responses(project_id: str, payload: ResponseSubmission, db: Session =
             processing_state="failed", analysis_updated=False,
             detail="Answers were saved; analysis failed and can be retried.")
 
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
-    db.refresh(project)
+    begin_write_transaction(db)
+    project = require_owned_project(db, project_id, owner_id)
     if _stored_analysis_hash(project) != analysis_hash or _history(_records(db, project_id)) != history_snapshot:
-        db.rollback()
         row = db.get(ClientResponse, response_id)
         row.answers = {**row.answers, "processing_state": "saved"}
         db.commit()
@@ -273,17 +293,26 @@ def submit_responses(project_id: str, payload: ResponseSubmission, db: Session =
 
 
 @router.post("/{project_id}/reanalyze", response_model=AnalysisResult, status_code=202)
-def retry_reanalysis(project_id: str, db: Session = Depends(get_db)):
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
-    project = db.get(Project, project_id)
-    if project is None:
-        db.rollback()
-        raise HTTPException(status_code=404, detail="Project not found")
+def retry_reanalysis(
+    project_id: str,
+    owner_id: str = Depends(require_owner),
+    db: Session = Depends(get_db),
+    admit=Depends(ai_admission),
+):
+    begin_write_transaction(db)
+    project = require_owned_project(db, project_id, owner_id)
     analysis = _analysis(project)
     records = _records(db, project_id)
     if not records:
         db.rollback()
         raise HTTPException(status_code=409, detail="No saved responses to reanalyze")
+    if not any(
+        record.answers.get("processing_state") != "analyzed"
+        and any(not answer.get("skipped") for answer in record.answers.get("answers", []))
+        for record in records
+    ):
+        return AnalysisResult(project_id=project_id, processing_state="analyzed", analysis=project.analysis)
+    admit(owner_id, project_id, "reanalysis")
     db.commit()
     project_id_value = project.id
     original_request = project.original_request
@@ -293,10 +322,11 @@ def retry_reanalysis(project_id: str, db: Session = Depends(get_db)):
         updated = reanalyze(original_request, analysis, history)
         updated = _preserve_history_conflicts(updated, history)
     except Exception:
+        project = require_owned_project(db, project_id, owner_id)
         return AnalysisResult(project_id=project_id_value, processing_state="failed",
                               analysis=project.analysis)
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
-    db.refresh(project)
+    begin_write_transaction(db)
+    project = require_owned_project(db, project_id, owner_id)
     if _stored_analysis_hash(project) != snapshot_hash or _history(_records(db, project_id)) != history:
         db.rollback()
         raise HTTPException(status_code=409, detail="Project changed during reanalysis; retry with current state")

@@ -1,7 +1,7 @@
 # BriefReady Development Progress
 
 ## Current Phase
-Phase 9 – Batch 44 final verification complete. GitHub handoff prepared.
+Phase 10 – Batch 52 API protection and resource abuse prevention.
 
 ## Technology Stack
 - Frontend: Next.js, React, TypeScript, Tailwind CSS
@@ -22,13 +22,141 @@ Phase 9 – Batch 44 final verification complete. GitHub handoff prepared.
 - backend/tests/
 - docs/
 
+## Phase 10 Batch 50
+
+- Fetched the existing GitHub origin. Local main, origin/main and FETCH_HEAD
+  matched at `2268037` (Phase 9 merge PR #7). The working tree was clean before the audit.
+- Existing virtual environment verified **197 backend tests passed** in 26.72s
+  with disposable SQLite databases and live Gemini blocked. Pytest reported one
+  assertion-rewrite warning because the runner had already imported AnyIO.
+  TypeScript no-emit, ESLint and Git whitespace checks passed.
+- Reviewed the public route surface and frontend callers. Unauthenticated project
+  listing, access, mutation and PDF download are deployment blockers. Shared AI
+  quota enforcement and PostgreSQL transaction compatibility also remain open.
+  Provider plans, security advisories and deployment environments were not verified externally.
+- Batch 51 proposal, pending approval. First review the hosted identity provider
+  and session topology. Define the principal and ownership migration and review
+  how existing projects will be assigned. Then add login/logout and centralized
+  owner-scoped access to all project routes and migrate frontend session handling.
+  Exercise anonymous, owner, cross-owner, expired/revoked session and CSRF cases
+  with two isolated test identities and verify denied operations cause no writes,
+  PDF rendering or Gemini calls. Rehearse private judge access with separate
+  seeded fixtures and run the full regression suite.
+- See the Batch 50 API contract section for the full route inventory, ranked
+  findings, authentication options and proposed database migration.
+
+## Phase 10 Batches 51A and 51B
+
+- Added Supabase-compatible bearer-token verification using a fixed issuer and
+  cached asymmetric signing keys. All 18 project operations require verified
+  identity. Creation and listing are owner-scoped, and inaccessible project IDs
+  return the same 404 as missing IDs. The health probe remains public.
+- Added a versioned SQLite migration for the nullable indexed owner identifier.
+  A disposable backup rehearsal verified preservation of project content,
+  clarification history, stored revisions and timestamps, repeatability and
+  transactional rollback on an incompatible index. Existing rows stay private
+  pending explicit assignment. The workspace database was outside the rehearsal.
+- PyJWT 2.15.1 is pinned alongside the existing cryptography dependencies.
+  Automated authentication uses local signing keys and mocked JWKS responses.
+- Final verification passed all **241 backend tests** in 32.92s, preserving the
+  197-test baseline and adding 44 tests. The suite used disposable databases and
+  mocked AI with external connections blocked. Dependency consistency and Git
+  whitespace checks passed.
+
+## Phase 10 Batch 51C
+
+- Added Google sign-in and first-time account creation through server-side PKCE,
+  verified sessions, secure cookie handling, and a same-origin forwarding layer
+  for the 18 project API operations. The homepage remains public.
+- Added origin checks on cookie-authenticated writes and session binding for each
+  workspace tab. The workspace hides during session rechecks and discards
+  account-specific state on sign-out or a detected account change. Interrupted
+  writes require explicit resubmission.
+- Pinned `@supabase/ssr` 0.12.7 and `@supabase/supabase-js` 2.121.0. The frontend
+  test suite uses `npm run test:auth` from `frontend`, loopback fixtures, and
+  an installed Chrome browser when available. Set `BRIEFREADY_TEST_CHROME` to
+  override the Chrome executable path.
+- TypeScript no-emit and ESLint passed. Node reported seven passing tests
+  including the suite wrapper and six scenarios. Chrome verified responsive
+  sign-in and workspace layouts at 390px, 768px and 1440px, saved the mock
+  PDF attachment, and verified account switching and logout. The full backend
+  suite passed all 241 tests with mocked AI and disposable databases.
+
+## Phase 10 Batch 51D
+
+- The dedicated Free Supabase project and the current P-256 signing key were
+  confirmed by the owner. The approved sign-in method for the demo is email and
+  password with individually provisioned Supabase accounts. The Google
+  configuration and custom email delivery are outside this demo setup.
+- Added password sign-in and later added opt-in self-service registration for the
+  isolated local demo. Supabase's Email provider is enabled with auto-confirmation.
+  Anonymous sign-in, manual linking, and Google remain disabled. The app signup
+  route runs in development on loopback only. Registration and sign-in both use
+  the existing cookie, session verification, origin checks, and project forwarding.
+- Automated verification passed all **241 backend tests** and **11 mocked
+  frontend scenarios**, including the six existing scenarios, four password
+  scenarios, and one self-service registration scenario. TypeScript no-emit,
+  ESLint with zero warnings, and Git whitespace checks passed.
+- Live verification passed using the configured ES256 Supabase project, two
+  synthetic users, a disposable SQLite database, and mocked Gemini. It covered
+  registration, duplicate rejection, valid and invalid sign-in, CSRF, owner-only
+  projects, and real PDF rendering and download. It exercised actual Supabase
+  refresh and failed-refresh handling by forcing the refresh path. Chrome
+  verified sign-in, account switching, PDF download and logout across the
+  390px, 768px, and 1440px layout checks.
+- The verification servers shut down and removed the disposable database.
+  The two synthetic identities remain in Supabase. Both local environment
+  files are Git-ignored. The original project database was outside the run.
+
+### Existing database handoff
+
+For separate approval, make a consistent SQLite backup while the workspace
+is offline and rehearse the ownership migration on a copy. Prepare an explicit
+mapping from each approved project ID to its verified Supabase issuer and user
+ID. Review the mapping before applying the migration and assignment in a
+maintenance window. Verify project content, revisions, owner access, denial
+across accounts, and backup recovery. Leave unmapped projects inaccessible.
+
+## Phase 10 Batch 52
+
+- Added owner-scoped AI quotas, rolling shared provider-call budgets, concurrency
+  limits, and one AI admission per project. The existing revisions, persisted
+  Blueprint lease, and response idempotency still apply.
+- Added public auth throttling, streamed body limits, field limits, safe
+  validation errors, and redacted access logging. IP identity requires an
+  authenticated ingress assertion. Default traffic shares an unattributed
+  bucket. Deployment must use one backend worker and one frontend instance
+  until shared coordination exists.
+- The public landing page directs visitors to sign-in and hides workspace
+  navigation. Logout returns home. Private pages validate sessions on direct
+  access and recheck restored pages before showing content.
+
+### Batch 55 mandatory acceptance criteria
+
+- Distinguish confirmed client intentions from unresolved technical feasibility
+  and dependencies. Cover the case where offline support is wanted and real-time
+  alerts depend on connectivity.
+- Deduplicate semantically equivalent requirements across categories and statuses
+  so repeated wording cannot distort readiness scores.
+- Discover useful requirements in unfamiliar, niche, and hybrid domains without
+  hardcoding domain-specific answers.
+- Generate actionable, client-friendly clarification questions. Ask technical
+  architecture questions only when the client needs to make that decision.
+- Preserve original client intent, evidence traceability, and applicability
+  classification through discovery and deduplication.
+- Add regression cases for each finding, including readiness scoring and evidence
+  preservation. AI behavior changes belong to Batch 55.
+
 ## Current Status
-The structured brief API, editor, PDF download, and history improvements passed
-final local verification. The proposed GitHub handoff awaits separate approvals.
+
+Phase 9 was merged through PR #7. The frontend and backend use verified
+authentication and single-instance API protection. Existing databases require
+separately approved migration and ownership assignment before they can serve
+private projects.
 
 ## Pending Tasks
-- Phase 9 staging, commit, push, pull request, and merge after separate approval
-- Phase 10 production authentication, authorization, hardening, and deployment
+- Production ingress configuration, shared multi-instance coordination, and
+  PostgreSQL compatibility remain pending.
 
 ## Unresolved Errors
 None reported yet.
@@ -853,3 +981,115 @@ accuracy was outside this verification.
   embeddable font pair and its glyph coverage on the Linux host. Windows Arial
   passed the local check, the bundled Vera fallback lacks ₹, and Copy preserves
   unsupported text while PDF export returns a safe error.
+
+## Batch 52 verification result
+
+Local regression verification completed successfully:
+249 backend tests and 14 frontend integration tests passed.
+Production build, TypeScript, ESLint and Chrome regression passed.
+Final acceptance is subject to maintainer review.
+
+
+## Batch 53 - PostgreSQL compatibility verification
+
+- PostgreSQL support added through SQLAlchemy and psycopg.
+- SQLite retained as the local database fallback.
+- Alembic versioned schema migrations implemented.
+- Database-compatible read and write transactions implemented.
+- Concurrent PostgreSQL row locking verified.
+- Database-backed response idempotency implemented.
+- Legacy SQLite upgrade utility with backup implemented.
+- Synthetic migration rehearsals passed.
+- Ownership, responses, timestamps, briefs and blueprints preserved in legacy rehearsal.
+- SQLite regression suite: 249 passed.
+- PostgreSQL adapted regression suite: 137 passed.
+- Total regression executions passed: 386.
+- Original project database left unchanged.
+- No live Gemini or Supabase verification performed.
+
+Remaining production requirements:
+- Back up and explicitly upgrade existing SQLite databases before use.
+- Rehearse complete production data import before switching databases.
+- Verify production migration and startup procedures.
+- Retain Batch 52 single-instance limits until shared coordination is implemented.
+
+Status: Local compatibility verification passed; production migration pending.
+
+## Batch 54 - PDF and production configuration
+
+- Configurable embeddable regular and bold PDF fonts.
+- Existing literal rendering and pagination preserved.
+- Required production glyph coverage checked at startup.
+- Configurable frontend CORS origins.
+- Production PostgreSQL requirement.
+- Alembic revision and required schema validation.
+- Legacy SQLite schema validation.
+- Local backend regression and disposable PostgreSQL startup passed.
+
+Remaining deployment requirements:
+- Verify licensed font availability on the actual Linux host.
+- Complex-script shaping and bidirectional rendering remain unsupported.
+- Complete production data migration and deployment verification.
+- Retain single-instance limits until shared coordination is implemented.
+
+## Batch 55 - Final verification checkpoint
+
+- Improved initial, quality-review and iterative analysis prompts.
+- Separated explicit client intent from implementation uncertainty.
+- Implemented conservative cross-category duplicate prevention.
+- Preserved distinct requirements and original evidence.
+- Corrected individual and grouped question prioritisation.
+- Full backend regression: 271 tests passed.
+- Live Gemini automated checks passed across museum conservation,
+  underwater archaeology and rare seed conservation.
+- Museum semantic review demonstrated improved classification,
+  domain discovery and clarification coverage.
+- Existing Gemini model and normal provider-call budget retained.
+
+Known limitations:
+- Multiline evidence formatting requires further robustness testing.
+- Semantic deduplication of paraphrased decisions is not guaranteed.
+- Detailed semantic review of the other two live cases remains pending.
+- Offline alert feasibility and photograph retention need better coverage.
+
+Batch 55 local implementation and live automated verification complete.
+Remaining quality limitations retained for final product verification.
+Batch 56 development may begin.
+
+## Batch 56 - Continuous integration
+
+GitHub Actions workflow added for:
+
+- Backend regression and dependency consistency.
+- Python compilation.
+- Frontend TypeScript and ESLint checks.
+- Next.js production build.
+- Disposable PostgreSQL migration and startup verification.
+- Automatic execution on pushes and pull requests.
+
+Local backend regression, SQLite migration consistency,
+frontend checks and production build passed.
+
+Hosted GitHub Actions execution remains pending verification.
+Branch protection configuration remains a repository administrator task.
+No live Gemini or Supabase calls are required by this workflow.
+No deployment or production database changes performed.
+
+## Batch 57 - Production preparation
+
+- Added Docker-based backend deployment configuration.
+- Configured Linux PDF font availability.
+- Preserved single-worker and single-instance constraints.
+- Added Docker exclusions for local secrets and databases.
+- Prepared Render deployment blueprint.
+- Documented Vercel, PostgreSQL and Supabase setup.
+- Generated source-derived environment variable inventory.
+- Added deployment acceptance and rollback guidance.
+
+Production configuration static checks passed.
+
+Docker image execution, hosting configuration, live production
+credentials, managed PostgreSQL provisioning and deployed
+end-to-end verification remain pending Batch 58.
+
+No production deployment or existing database migration performed.

@@ -3,6 +3,8 @@
 import argparse
 import ipaddress
 import json
+import os
+import re
 import socket
 import sys
 from pathlib import Path
@@ -15,6 +17,7 @@ def main():
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--ready", type=Path)
     parser.add_argument("--audit", type=Path)
+    parser.add_argument("--live-auth", action="store_true", help="Verify real Supabase tokens while keeping SQLite and AI disposable")
     args = parser.parse_args()
 
     database_path = args.database.resolve()
@@ -24,17 +27,29 @@ def main():
         parser.error("Choose a disposable SQLite path outside backend/data")
     sys.path.insert(0, str(backend))
 
-    def loopback_only(operation):
+    auth_addresses = set()
+    if args.live_auth:
+        issuer = os.environ.get("AUTH_ISSUER", "")
+        match = re.fullmatch(r"https://([a-z0-9]+\.supabase\.co)/auth/v1", issuer)
+        if not match or os.environ.get("AUTH_AUDIENCE") != "authenticated" or os.environ.get("AUTH_SIGNING_ALGORITHM") != "ES256":
+            parser.error("Live verification requires the configured Supabase issuer, authenticated audience and ES256")
+        auth_addresses = {ipaddress.ip_address(address[4][0]) for address in socket.getaddrinfo(
+            match[1], 443, type=socket.SOCK_STREAM
+        )}
+
+    def restrict_network(operation):
         def guarded(connection, address):
             if isinstance(address, tuple):
-                host = address[0]
-                if host != "localhost" and not ipaddress.ip_address(host).is_loopback:
-                    raise AssertionError("External connections are blocked in history verification")
+                host, port = address[:2]
+                if host != "localhost":
+                    target = ipaddress.ip_address(host)
+                    if not target.is_loopback and not (port == 443 and target in auth_addresses):
+                        raise AssertionError("Outbound connection blocked by the verification fixture")
             return operation(connection, address)
         return guarded
 
-    socket.socket.connect = loopback_only(socket.socket.connect)
-    socket.socket.connect_ex = loopback_only(socket.socket.connect_ex)
+    socket.socket.connect = restrict_network(socket.socket.connect)
+    socket.socket.connect_ex = restrict_network(socket.socket.connect_ex)
     mock_config = ModuleType("app.config")
     mock_config.GEMINI_API_KEY = ""
     mock_config.GEMINI_MODEL = ""
@@ -118,6 +133,11 @@ def main():
     database.engine = engine
     database.SessionLocal.configure(bind=engine)
     from app import main as backend_app
+    from app.auth import require_owner
+    from fixture_identity import TEST_OWNER
+
+    if not args.live_auth:
+        backend_app.app.dependency_overrides[require_owner] = lambda: TEST_OWNER
 
     # The verification build binds to a separate loopback port.
     backend_app.app.add_middleware(
