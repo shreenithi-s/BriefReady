@@ -542,3 +542,69 @@ technical feasibility or completeness of the AI-generated plan.
   semantic completeness or technical feasibility.
 - Final confirmation records an application-level acknowledgement;
   authenticated client identity verification is not yet implemented.
+
+
+## Phase 8 - Frontend Integration Notes
+
+### Environment
+
+The frontend reads NEXT_PUBLIC_API_BASE_URL.
+
+Local development:
+- Frontend: http://localhost:3000
+- Backend: http://127.0.0.1:8000
+
+The public frontend environment variable contains only
+the backend base URL. Gemini credentials remain server-side.
+
+### Frontend endpoint usage
+
+- GET /api/projects
+- POST /api/projects
+- GET /api/projects/{id}
+- POST /api/projects/{id}/analyze
+- GET /api/projects/{id}/radar
+- GET /api/projects/{id}/clarifications
+- GET /api/projects/{id}/responses
+- POST /api/projects/{id}/responses
+- POST /api/projects/{id}/reanalyze
+- GET /api/projects/{id}/readiness
+- GET /api/projects/{id}/confirmation
+- POST /api/projects/{id}/confirmation
+- GET /api/projects/{id}/blueprint
+- POST /api/projects/{id}/blueprint
+
+### Clarification safety
+
+Clarification submissions include an idempotency key,
+a form revision and structured answers.
+
+The form revision includes a schema version so that changes
+to input classification invalidate previously loaded forms.
+
+Ambiguous and compound questions use flexible text inputs.
+Input classification is conservative and heuristic-based.
+
+### Confirmation and Blueprint safety
+
+A readiness score alone does not authorize generation.
+
+The frontend requires explicit user approval and sends
+the current confirmation revision.
+
+The backend independently validates eligibility,
+revision consistency and confirmed scope.
+
+Blueprint generation is explicit and is never triggered
+automatically by opening a project.
+
+Current cached Blueprints are reused.
+Stale revisions and blocked generation requests are rejected.
+
+The frontend must refresh its state after conflicts,
+failed submissions or changed requirements.
+
+### Pending functionality
+
+Editable project briefs, PDF downloads and public deployment
+are not part of the completed Phase 8 frontend scope.
