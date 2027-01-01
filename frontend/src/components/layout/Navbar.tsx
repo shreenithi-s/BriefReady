@@ -4,8 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Menu, X } from "lucide-react";
 import Logo from "@/components/ui/Logo";
+import SignOut from "@/components/auth/SignOut";
 
-export default function Navbar() {
+export default function Navbar({ workspace = false }: { workspace?: boolean }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -23,16 +24,16 @@ export default function Navbar() {
           <Link href="/#features" className="hover:text-foreground">
             Features
           </Link>
-          <Link href="/projects" className="hover:text-foreground">
-            Workspace
-          </Link>
+          {workspace && <Link href="/projects" prefetch={false} className="hover:text-foreground">Workspace</Link>}
+          {workspace ? <SignOut /> : <Link href="/sign-in" className="hover:text-foreground">Sign in</Link>}
         </div>
 
         <Link
-          href="/projects/new"
+          href={workspace ? "/projects/new" : "/sign-in"}
+          prefetch={false}
           className="hidden items-center gap-2 rounded-sm bg-accent px-5 py-3 text-sm font-semibold text-background md:flex"
         >
-          Start a project <ArrowUpRight size={16} />
+          {workspace ? "New project" : "Get started"} <ArrowUpRight size={16} />
         </Link>
 
         <button
@@ -58,16 +59,16 @@ export default function Navbar() {
           <Link href="/#features" onClick={() => setOpen(false)}>
             Features
           </Link>
-          <Link href="/projects" onClick={() => setOpen(false)}>
-            Workspace
-          </Link>
+          {workspace && <Link href="/projects" prefetch={false} onClick={() => setOpen(false)}>Previous projects</Link>}
           <Link
-            href="/projects/new"
+            href={workspace ? "/projects/new" : "/sign-in"}
+            prefetch={false}
             onClick={() => setOpen(false)}
             className="text-accent"
           >
-            Start a project
+            {workspace ? "New project" : "Get started"}
           </Link>
+          {workspace ? <SignOut /> : <Link href="/sign-in" onClick={() => setOpen(false)}>Sign in</Link>}
         </div>
       )}
     </header>

@@ -16,6 +16,7 @@ class Project(Base):
         String(36), primary_key=True,
         default=lambda: str(uuid4())
     )
+    owner_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     title: Mapped[str] = mapped_column(String(200))
     original_request: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(30), default="draft")

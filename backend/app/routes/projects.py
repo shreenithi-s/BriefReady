@@ -2,33 +2,45 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.auth import require_owner
 from app.database import get_db
+from app.project_access import require_owned_project
+from app.protection import ai_admission
 from app.models.project import Project
 from app.schemas import ProjectCreate, ProjectRead
 
 router = APIRouter(prefix="/api/projects", tags=["Projects"])
 
 @router.post("", response_model=ProjectRead, status_code=201)
-def create_project(payload: ProjectCreate, db: Session = Depends(get_db)):
-    project = Project(**payload.model_dump())
+def create_project(
+    payload: ProjectCreate,
+    owner_id: str = Depends(require_owner),
+    db: Session = Depends(get_db),
+):
+    project = Project(owner_id=owner_id, **payload.model_dump())
     db.add(project)
     db.commit()
-    db.refresh(project)
-    return project
+    return require_owned_project(db, project.id, owner_id)
 
 @router.get("", response_model=list[ProjectRead])
-def list_projects(db: Session = Depends(get_db)):
-    statement = select(Project).order_by(Project.created_at.desc())
+def list_projects(
+    owner_id: str = Depends(require_owner),
+    db: Session = Depends(get_db),
+):
+    statement = (
+        select(Project)
+        .where(Project.owner_id == owner_id)
+        .order_by(Project.created_at.desc())
+    )
     return list(db.scalars(statement).all())
 
 @router.get("/{project_id}", response_model=ProjectRead)
-def get_project(project_id: str, db: Session = Depends(get_db)):
-    project = db.get(Project, project_id)
-
-    if project is None:
-        raise HTTPException(status_code=404, detail="Project not found")
-
-    return project
+def get_project(
+    project_id: str,
+    owner_id: str = Depends(require_owner),
+    db: Session = Depends(get_db),
+):
+    return require_owned_project(db, project_id, owner_id)
 
 from app.services.gemini_service import (
     analyze_request,
@@ -39,25 +51,24 @@ from app.services.gemini_service import (
 @router.post("/{project_id}/analyze", response_model=ProjectRead)
 def analyze_project(
     project_id: str,
-    db: Session = Depends(get_db)
+    owner_id: str = Depends(require_owner),
+    db: Session = Depends(get_db),
+    admit=Depends(ai_admission),
 ):
-    project = db.get(Project, project_id)
-
-    if project is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Project not found"
-        )
+    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    project = require_owned_project(db, project_id, owner_id)
 
     if project.analysis is not None:
         return project
 
+    original_request = project.original_request
+    admit(owner_id, project_id, "analysis")
+    db.rollback()
     try:
-        result = analyze_request(
-            project.original_request
-        )
+        result = analyze_request(original_request)
 
     except AnalysisError:
+        require_owned_project(db, project_id, owner_id)
         raise HTTPException(
             status_code=503,
             detail=(
@@ -66,13 +77,8 @@ def analyze_project(
             )
         )
 
-    db.rollback()
     db.connection().exec_driver_sql("BEGIN IMMEDIATE")
-    project = db.get(Project, project_id, populate_existing=True)
-
-    if project is None:
-        db.rollback()
-        raise HTTPException(status_code=404, detail="Project not found")
+    project = require_owned_project(db, project_id, owner_id)
 
     if project.analysis is not None:
         db.commit()
@@ -82,9 +88,7 @@ def analyze_project(
     project.status = "analyzed"
 
     db.commit()
-    db.refresh(project)
-
-    return project
+    return require_owned_project(db, project_id, owner_id)
 
 from pydantic import ValidationError
 from app.analysis_schemas import ProjectAnalysis
@@ -100,15 +104,10 @@ from app.services.uncertainty_radar import (
 )
 def get_uncertainty_radar(
     project_id: str,
+    owner_id: str = Depends(require_owner),
     db: Session = Depends(get_db)
 ):
-    project = db.get(Project, project_id)
-
-    if project is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Project not found"
-        )
+    project = require_owned_project(db, project_id, owner_id)
 
     if project.analysis is None:
         raise HTTPException(
@@ -144,19 +143,14 @@ from app.services.confirmation_service import build_confirmation_status
 )
 def get_project_readiness(
     project_id: str,
+    owner_id: str = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
     # Read analysis and response history in one SQLite
     # transaction so both belong to a consistent snapshot.
     db.connection().exec_driver_sql("BEGIN")
 
-    project = db.get(Project, project_id)
-
-    if project is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Project not found",
-        )
+    project = require_owned_project(db, project_id, owner_id)
 
     if project.analysis is None:
         raise HTTPException(

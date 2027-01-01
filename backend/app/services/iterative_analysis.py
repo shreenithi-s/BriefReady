@@ -8,6 +8,7 @@ from google.genai import types
 
 from app.analysis_schemas import GeminiProjectAnalysis, ProjectAnalysis
 from app.config import GEMINI_API_KEY, GEMINI_MODEL
+from app.protection import limits
 from app.services.knowledge_base import load_knowledge_base
 
 
@@ -71,7 +72,10 @@ def reanalyze(original_request: str, previous: ProjectAnalysis, response_history
         "complete_client_response_history": response_history,
         "reference_knowledge_base": load_knowledge_base(),
     }
-    client = genai.Client(api_key=GEMINI_API_KEY)
+    client = genai.Client(
+        api_key=GEMINI_API_KEY,
+        http_options=types.HttpOptions(timeout=limits().gemini_timeout_ms),
+    )
     try:
         candidate = _generate(client, payload, prompt)
     finally:

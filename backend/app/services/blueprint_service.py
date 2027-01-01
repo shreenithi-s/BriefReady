@@ -6,6 +6,7 @@ from google import genai
 from google.genai import types
 
 from app.config import GEMINI_API_KEY, GEMINI_MODEL
+from app.protection import limits
 from app.blueprint_schemas import BlueprintPlan, ScopeRequirement
 
 
@@ -135,7 +136,7 @@ def validate_blueprint(plan, scope):
         dependencies[task.id] = set(task.depends_on)
 
     if task_coverage != allowed_ids:
-        logger.warning("Missing task requirement IDs: %s", sorted(allowed_ids - task_coverage))
+        logger.warning("Missing task coverage for %d requirements", len(allowed_ids - task_coverage))
         raise BlueprintError(
             "Tasks do not cover every confirmed requirement"
         )
@@ -207,7 +208,7 @@ def validate_blueprint(plan, scope):
         )
 
     if deliverable_coverage != allowed_ids:
-        logger.warning("Missing deliverable requirement IDs: %s", sorted(allowed_ids - deliverable_coverage))
+        logger.warning("Missing deliverable coverage for %d requirements", len(allowed_ids - deliverable_coverage))
         raise BlueprintError(
             "Deliverables do not cover every confirmed requirement"
         )
@@ -249,7 +250,10 @@ def generate_blueprint(project_type, domain, scope):
     client = None
 
     try:
-        client = genai.Client(api_key=GEMINI_API_KEY)
+        client = genai.Client(
+            api_key=GEMINI_API_KEY,
+            http_options=types.HttpOptions(timeout=limits().gemini_timeout_ms),
+        )
 
         response = client.models.generate_content(
             model=GEMINI_MODEL,
@@ -274,11 +278,8 @@ def generate_blueprint(project_type, domain, scope):
 
         return validate_blueprint(plan, scope)
 
-    except BlueprintError as exc:
-        logger.warning(
-            "Blueprint validation failed: %s",
-            str(exc),
-        )
+    except BlueprintError:
+        logger.warning("Blueprint validation failed")
         raise
 
     except Exception as exc:

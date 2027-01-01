@@ -17,7 +17,8 @@ export default function CallToAction() {
         understanding of what needs to be built.
       </p>
       <Link
-        href="/projects/new"
+        href="/sign-in"
+        prefetch={false}
         className="mt-8 inline-flex items-center gap-3 rounded-sm bg-accent px-6 py-4 text-sm font-semibold text-background hover:bg-[#dce8bf]"
       >
         Create your project <ArrowUpRight size={18} />

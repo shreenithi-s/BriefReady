@@ -5,6 +5,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from fixture_identity import TEST_OWNER
+
 from app.database import Base, get_db
 from app.main import app
 from app.models.project import Project, ClientResponse
@@ -12,7 +14,7 @@ from app.analysis_schemas import ProjectAnalysis, Requirement
 
 
 @pytest.fixture
-def api():
+def api(test_identity):
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -71,6 +73,7 @@ def make_analysis(status="confirmed"):
 def create_project(Session, stored_analysis=None, score=None):
     with Session() as db:
         project = Project(
+            owner_id=TEST_OWNER,
             title="Readiness API test",
             original_request="Export records as CSV",
             status="analyzed" if stored_analysis else "draft",

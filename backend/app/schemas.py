@@ -13,6 +13,7 @@ from pydantic import (
 
 from app.analysis_schemas import ProjectAnalysis
 from app.brief_schemas import is_structured_brief
+from app.protection import limits
 from app.services.readiness_service import calculate_weighted_score
 
 
@@ -25,6 +26,8 @@ class ProjectCreate(BaseModel):
     def validate_meaningful_request(cls, value: str) -> str:
         if len(value.strip()) < 3:
             raise ValueError("Original request needs at least 3 characters excluding surrounding whitespace")
+        if len(value) > limits().request_chars:
+            raise ValueError("Original request exceeds its configured length limit")
         return value
 
 class ProjectRead(BaseModel):

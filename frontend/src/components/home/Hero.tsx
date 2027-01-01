@@ -35,10 +35,11 @@ export default function Hero() {
 
         <div className="mt-8 flex flex-wrap items-center gap-6">
           <Link
-            href="/projects/new"
+            href="/sign-in"
+            prefetch={false}
             className="inline-flex items-center gap-3 rounded-sm bg-accent px-6 py-4 text-sm font-semibold text-background transition-colors hover:bg-[#dce8bf]"
           >
-            Create your brief <ArrowUpRight size={18} />
+            Get started <ArrowUpRight size={18} />
           </Link>
 
           <Link

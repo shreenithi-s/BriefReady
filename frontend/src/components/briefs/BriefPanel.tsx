@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Copy, Download, FileText, RefreshCw } from "lucide-react";
 import Button from "@/components/ui/Button";
+import { useWorkspaceAccount } from "@/components/auth/WorkspaceSession";
 import { ApiError } from "@/lib/api";
 import { briefApi } from "@/lib/brief-api";
 import { briefStatusLabels, briefToText } from "@/lib/brief-document";
@@ -61,7 +62,9 @@ export default function BriefPanel({
 }) {
   const [attempt, setAttempt] = useState(0);
   const [view, setView] = useState<View | null>(null);
-  const [notes, setNotes] = useState(() => retainedNotes.get(projectId) ?? null);
+  const account = useWorkspaceAccount();
+  const notesKey = `${account}/${projectId}`;
+  const [notes, setNotes] = useState(() => retainedNotes.get(notesKey) ?? null);
   const [action, setAction] = useState<Action | null>(null);
   const [feedback, setFeedback] = useState("");
   const [issue, setIssue] = useState<{ key: string; message: string; refresh: boolean } | null>(null);
@@ -116,10 +119,10 @@ export default function BriefPanel({
 
   function updateNotes(next: LocalNotes | null) {
     if (next && noteFields.some((field) => next.base[field] !== next.values[field])) {
-      retainedNotes.set(projectId, next);
+      retainedNotes.set(notesKey, next);
       setNotes(next);
     } else {
-      retainedNotes.delete(projectId);
+      retainedNotes.delete(notesKey);
       setNotes(null);
     }
   }

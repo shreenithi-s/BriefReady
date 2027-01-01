@@ -9,6 +9,7 @@ from google.genai import types
 from app.analysis_schemas import GeminiProjectAnalysis, ProjectAnalysis
 from app.clarification_schemas import ClarificationGrouping
 from app.config import GEMINI_API_KEY, GEMINI_MODEL
+from app.protection import limits
 from app.services.knowledge_base import load_knowledge_base
 from app.services.quality_review import review_analysis
 from app.services.requirement_validation import refine_analysis
@@ -67,7 +68,10 @@ def analyze_request(original_request: str) -> ProjectAnalysis:
         }
 
         stage = "client_initialization"
-        client = genai.Client(api_key=GEMINI_API_KEY)
+        client = genai.Client(
+            api_key=GEMINI_API_KEY,
+            http_options=types.HttpOptions(timeout=limits().gemini_timeout_ms),
+        )
 
         stage = "initial_generation"
         response = client.models.generate_content(

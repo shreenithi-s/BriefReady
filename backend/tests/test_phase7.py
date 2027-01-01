@@ -4,6 +4,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from fixture_identity import TEST_OWNER
+
 from app.database import Base, get_db
 from app.main import app
 from app.models.project import Project, ClientResponse
@@ -16,7 +18,7 @@ ORIGINAL_REQUEST = (
 
 
 @pytest.fixture
-def harness(tmp_path):
+def harness(tmp_path, test_identity):
     engine = create_engine(
         "sqlite:///" + str(tmp_path / "phase7.db"),
         connect_args={"check_same_thread": False},
@@ -92,6 +94,7 @@ def make_analysis(status="confirmed"):
 def seed_project(factory, status="confirmed"):
     with factory() as db:
         project = Project(
+            owner_id=TEST_OWNER,
             title="Research Archive Test",
             original_request=ORIGINAL_REQUEST,
             status="analyzed",

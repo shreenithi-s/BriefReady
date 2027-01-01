@@ -13,7 +13,7 @@ from app.models.project import Project
 
 
 @pytest.fixture
-def api():
+def api(test_identity):
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
     session_factory = sessionmaker(bind=engine, expire_on_commit=False)
@@ -157,7 +157,7 @@ def test_idempotency_key_cannot_be_reused_for_different_answers(api, monkeypatch
     assert len(api.get(f"/api/projects/{project_id}/responses").json()["responses"]) == 1
 
 
-def test_overlapping_submissions_are_idempotent_and_stale_safe(tmp_path, monkeypatch):
+def test_overlapping_submissions_are_idempotent_and_stale_safe(tmp_path, monkeypatch, test_identity):
     db_path = tmp_path / "overlap.sqlite"
     engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
