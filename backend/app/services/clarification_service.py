@@ -13,7 +13,7 @@ def form_revision(analysis: ProjectAnalysis, response_state: list[dict]) -> str:
         "response_state": response_state,
     }
     raw = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
-    return hashlib.sha256(raw).hexdigest()
+    return hashlib.sha256(b"clarification-form-v2:" + raw).hexdigest()
 
 
 def _question_id(requirement_ids: list[str]) -> str:
@@ -22,15 +22,39 @@ def _question_id(requirement_ids: list[str]) -> str:
 
 
 def _input_type(item: Requirement) -> str:
-    text = " ".join((item.name, item.description, item.clarification_question or "")).lower()
-    if re.search(r"\b(when|date|deadline|by what date)\b", text):
-        return "date"
-    if re.search(r"\b(how many|how much|number of|quantity|budget amount)\b", text):
-        return "number"
-    if re.search(r"\b(yes or no|whether|is .* needed|does .* need|should .* be)\b", text):
-        return "yes_no"
-    if len(item.clarification_question or "") > 180:
+    question = (item.clarification_question or "").strip().lower()
+
+    if len(question) > 180:
         return "long_text"
+
+    if re.search(
+        r"\b(or|and|range|timeframe|approximately|flexible|whether)\b",
+        question,
+    ):
+        return "text"
+
+    if re.search(
+        r"^(by what date|on what date|what date)\b",
+        question,
+    ):
+        return "date"
+
+    if re.search(
+        r"^when\b.*\b(launch|deliver|complete|finish|release)\b",
+        question,
+    ):
+        return "date"
+
+    if re.search(
+        r"^(what is|please specify|provide)\b.*\b"
+        r"(target date|launch date|delivery date|completion date|deadline)\b",
+        question,
+    ):
+        return "date"
+
+    if re.search(r"^how many\b", question):
+        return "number"
+
     return "text"
 
 
